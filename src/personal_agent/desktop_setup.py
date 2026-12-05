@@ -488,7 +488,9 @@ class DesktopSetup:
                 raise ValueError('AI xizmatida limit yoki balans tugagan. Hisobdagi foydalanish holatini tekshiring.')
             if any(term in detail for term in ('model_not_found', 'model not found', 'unsupported model')):
                 raise ValueError('Bu model hisobingizda mavjud emas. Ro‘yxatdan boshqa model tanlab sinang.')
-            raise ValueError('AI javob bermadi. Model, API kaliti yoki obunadagi foydalanish huquqini tekshiring.')
+            reason = re.sub(r'(sk-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+|(AIza|AQ\.)[A-Za-z0-9_.-]+', r'\1…', (result.get('error') or '').strip())[-300:]
+            raise ValueError('AI javob bermadi. Model, API kaliti yoki obunadagi foydalanish huquqini tekshiring.'
+                             + (f' Sabab: {reason}' if reason else ''))
         if model is None:
             save_config({'ai_verified':True})
         return {'text':answer[:500]}
