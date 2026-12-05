@@ -327,15 +327,24 @@ class DesktopSetup:
                     process = await asyncio.create_subprocess_exec(str(candidate), 'config', 'set', 'auth.adopt_external_logins', 'false',
                         env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                         creationflags=flags)
+                    output = bytearray()
+                    async def collect():
+                        while chunk := await process.stdout.read(4096):
+                            output.extend(chunk[-8192:])
+                    reader = asyncio.create_task(collect())
                     try:
-                        output, _ = await asyncio.wait_for(process.communicate(), min(remaining, per_candidate))
+                        await asyncio.wait_for(process.wait(), min(remaining, per_candidate))
+                        await asyncio.wait_for(reader, 5)
                         if process.returncode == 0:
                             return candidate
-                        note_probe_failure(candidate, f'exit {process.returncode}', output)
+                        note_probe_failure(candidate, f'exit {process.returncode}', bytes(output))
+                    except TimeoutError:
+                        note_probe_failure(candidate, 'timeout', bytes(output))
+                        continue
                     finally:
+                        reader.cancel()
                         await stop_process(process)
                 except TimeoutError:
-                    note_probe_failure(candidate, 'timeout', b'')
                     continue
                 except OSError as error:
                     note_probe_failure(candidate, repr(error), b'')
@@ -379,7 +388,8 @@ class DesktopSetup:
                 raise ValueError('Mac’dagi uz0 Python vositalari topilmadi. uz0’ni Applications papkasidan qayta oching.')
             raise ValueError('Hermes o‘rnatish bosqichi tugamadi. O‘rnatish jurnalini oching yoki qayta urinib ko‘ring.')
         self.mark_install('verify')
-        candidate = await probe(budget=170, per_candidate=150)
+        # The first start after a fresh install can be slow (antivirus scan, cold caches).
+        candidate = await probe(budget=480, per_candidate=420)
         if candidate is None:
             raise ValueError('Hermes profilini tayyorlab bo‘lmadi. Papkaga yozish ruxsatini va o‘rnatish jurnalini tekshiring.')
         save_config({'hermes_bin':str(candidate), 'ai_verified':False})
