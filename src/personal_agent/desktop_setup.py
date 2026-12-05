@@ -49,6 +49,15 @@ HERMES_STAGES = {
     'verify': 'Hermes ishga tushishini tekshirish',
 }
 INSTALL_LOG = APP_HOME / 'hermes-install.log'
+def note_probe_failure(candidate, reason, output):
+    """Keep the reason a Hermes candidate was rejected in the install log for support."""
+    try:
+        with INSTALL_LOG.open('ab') as log:
+            log.write(f'\nHERMES_PROBE {candidate}: {reason}\n'.encode('utf-8', 'replace') + (output or b'')[-3000:] + b'\n')
+    except OSError:
+        pass
+
+
 STAGE_MARKER = re.compile(rb'UZ0_SETUP (start|done) ([a-z-]+)')
 TRANSFER_MARKER = re.compile(rb'UZ0_TRANSFER ([0-9]{1,12})')
 
@@ -316,14 +325,20 @@ class DesktopSetup:
                 try:
                     # Help exits before Hermes repairs an interrupted install or loads the profile.
                     process = await asyncio.create_subprocess_exec(str(candidate), 'config', 'set', 'auth.adopt_external_logins', 'false',
-                        env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                        env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                         creationflags=flags)
                     try:
-                        if await asyncio.wait_for(process.wait(), min(remaining, per_candidate)) == 0:
+                        output, _ = await asyncio.wait_for(process.communicate(), min(remaining, per_candidate))
+                        if process.returncode == 0:
                             return candidate
+                        note_probe_failure(candidate, f'exit {process.returncode}', output)
                     finally:
                         await stop_process(process)
-                except (OSError, TimeoutError):
+                except TimeoutError:
+                    note_probe_failure(candidate, 'timeout', b'')
+                    continue
+                except OSError as error:
+                    note_probe_failure(candidate, repr(error), b'')
                     continue
             return None
 
