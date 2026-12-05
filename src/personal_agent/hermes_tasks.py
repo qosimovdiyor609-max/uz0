@@ -278,10 +278,15 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
     if not result:
         missing = re.search(rb"ModuleNotFoundError: No module named ['\"]([\w.]+)['\"]", stderr)
         message = missing_module_message(missing[1].decode('ascii')) if missing else (
-            f'Hermes javob qaytarmadi (chiqish kodi {process.returncode}). AI hisobini sinab ko‘ring.')
+            f'Hermes javob qaytarmadi (chiqish kodi {process.returncode}). AI hisobini sinab ko‘ring.'
+            + (' ' + stderr.decode('utf-8', 'replace').strip()[-400:] if stderr.strip() else ''))
         return {'ok':False,'error':message}
     if learn and result.get('session_id'):await asyncio.to_thread(save_session,session_key,result['session_id'],old)
     output={'ok':process.returncode==0 and result.get('exit_code',0)==0,'text':result.get('text','')[:30000],'error':result.get('error','')[:1200]}
+    if not output['ok'] and not output['error']:
+        # Surface Hermes' own diagnostics when the stream carries no error field.
+        tail = stderr.decode('utf-8', 'replace').strip().splitlines()[-6:]
+        output['error'] = ' | '.join(line.strip() for line in tail if line.strip())[-1200:] or f'exit code {process.returncode}'
     if output['ok'] and output_dir and output_dir.is_dir():
         from .office import task_files
 
