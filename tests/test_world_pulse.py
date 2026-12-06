@@ -92,3 +92,15 @@ def test_site_urls_are_normalised_and_checked(monkeypatch):
     monkeypatch.setattr('personal_agent.observations.request', down)
     assert world_pulse.check_site('https://uz0.uz') == {'url': 'https://uz0.uz', 'up': False, 'code': None,
                                                         'ms': None, 'error': 'OSError'}
+
+
+def test_hermes_log_tail_reads_recent_errors(tmp_path, monkeypatch):
+    import time
+    from personal_agent import hermes_tasks
+    logs = tmp_path / 'logs'
+    logs.mkdir()
+    (logs / 'errors.log').write_text('ok line\nERROR openrouter 402 key sk-or-v1-abcdef123456789 insufficient\n', encoding='utf-8')
+    monkeypatch.setattr(hermes_tasks, 'HERMES_HOME', tmp_path)
+    tail = hermes_tasks.hermes_log_tail(time.time())
+    assert tail == ['ERROR openrouter 402 key sk-or-v…1… insufficient'] or (len(tail) == 1 and '123456789' not in tail[0])
+    assert hermes_tasks.hermes_log_tail(time.time() + 100) == []

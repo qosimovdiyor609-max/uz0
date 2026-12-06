@@ -261,6 +261,7 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
                        + json.dumps([str(path) for path in attachments], ensure_ascii=False))
     try:
         try:
+            started=time.time()
             process=await asyncio.create_subprocess_exec(*args,stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,cwd=project["path"] if project else str(ROOT),env=env,creationflags=0x08000000 if os.name=='nt' else 0)
         except FileNotFoundError:
@@ -279,14 +280,16 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
         missing = re.search(rb"ModuleNotFoundError: No module named ['\"]([\w.]+)['\"]", stderr)
         message = missing_module_message(missing[1].decode('ascii')) if missing else (
             f'Hermes javob qaytarmadi (chiqish kodi {process.returncode}). AI hisobini sinab ko‘ring.'
-            + (' ' + stderr.decode('utf-8', 'replace').strip()[-400:] if stderr.strip() else ''))
+            + (' ' + stderr.decode('utf-8', 'replace').strip()[-400:] if stderr.strip() else '')
+            + (' ' + ' | '.join(hermes_log_tail(started)) if hermes_log_tail(started) else ''))
         return {'ok':False,'error':message}
     if learn and result.get('session_id'):await asyncio.to_thread(save_session,session_key,result['session_id'],old)
     output={'ok':process.returncode==0 and result.get('exit_code',0)==0,'text':result.get('text','')[:30000],'error':result.get('error','')[:1200]}
     if not output['ok'] and not output['error']:
         # Surface Hermes' own diagnostics when the stream carries no error field.
-        tail = stderr.decode('utf-8', 'replace').strip().splitlines()[-6:]
-        output['error'] = ' | '.join(line.strip() for line in tail if line.strip())[-1200:] or f'exit code {process.returncode}'
+        tail = [line.strip() for line in stderr.decode('utf-8', 'replace').splitlines()
+                if line.strip() and not line.strip().startswith(('Session:', 'session_id:'))][-4:]
+        output['error'] = ' | '.join(tail + hermes_log_tail(started))[-1200:] or f'chiqish kodi {process.returncode}'
     if output['ok'] and output_dir and output_dir.is_dir():
         from .office import task_files
 
@@ -394,3 +397,23 @@ async def _memory_step(pause_check,desktop=False):
     except asyncio.CancelledError: raise
     except Exception as error:
         if job:kb.finish_learning(job['id'],type(error).__name__+': '+scrub(str(error))[:450])
+
+def hermes_log_tail(since, limit=3):
+    """Return the newest Hermes error-log lines written since ``since``, for setup diagnostics."""
+    lines = []
+    for name in ('errors.log', 'agent.log'):
+        path = HERMES_HOME / 'logs' / name
+        try:
+            if path.stat().st_mtime < since - 2:
+                continue
+            with path.open('rb') as stream:
+                stream.seek(max(0, path.stat().st_size - 6000))
+                text = stream.read().decode('utf-8', 'replace')
+        except OSError:
+            continue
+        found = [line.strip() for line in text.splitlines()
+                 if re.search(r'error|exception|failed|denied|invalid|unauthori|not found|status', line, re.I)]
+        lines += found[-limit:]
+        if lines:
+            break
+    return [re.sub(r'(sk-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+|(AIza|AQ\.)[A-Za-z0-9_.-]+', r'\1…', line)[-400:] for line in lines]
