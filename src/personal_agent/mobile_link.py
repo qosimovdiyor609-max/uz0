@@ -119,6 +119,7 @@ def certificate(root, host=None):
 
 
 _PULSE = None
+_GUARD = None
 
 
 def app_for(token, tickets=None, health_nonce=None):
@@ -165,7 +166,7 @@ def app_for(token, tickets=None, health_nonce=None):
         response.headers['Cache-Control'] = 'no-store'
         return response
 
-    app = web.Application(middlewares=[cors, authenticate], client_max_size=40000)
+    app = web.Application(middlewares=[cors, authenticate], client_max_size=1_400_000)
 
     async def landing(req):
         response = web.FileResponse(Path(__file__).parent / 'desktop' / PHONE_ASSETS[req.path], headers={
@@ -199,6 +200,18 @@ def app_for(token, tickets=None, health_nonce=None):
         if not isinstance(data, dict):
             raise web.HTTPBadRequest()
         text = data.get("text", "")
+        if action == "guard":
+            from .camera_guard import CameraGuard
+
+            global _GUARD
+            if _GUARD is None:
+                _GUARD = CameraGuard()
+            try:
+                image = base64.b64decode(str(data.get('image', '')).split(',')[-1], validate=True)
+                result = await _GUARD.frame(image, str(data.get('rules', ''))[:1000], int(data.get('interval') or 60))
+            except (ValueError, TypeError) as error:
+                return web.json_response({'text': str(error)[:300]}, status=400)
+            return web.json_response(result)
         if action == "status":
             return web.json_response(
                 {
