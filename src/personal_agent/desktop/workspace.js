@@ -18,8 +18,10 @@ $('#agent-connections-close').onclick = () => connectionDialog.close();
 
 function openPhoneSetup() {
   openWorkspace('Android va iPhone', '<div class="phone-pair">' +
-    '<p>QR kodni telefon kamerasi bilan skanerlang. uz0 ochilgach, <strong>Bosh ekranga qo‘shish</strong> tugmasidan foydalaning.</p>' +
-    '<p>QR kod bir marta ishlaydi va 5 daqiqa amal qiladi.</p>' +
+    '<p>Telefonda <strong>uz0.uz/app</strong> ni oching va shu kodni kiriting — yoki QR kodni kamera bilan skanerlang. ' +
+    'Keyin <strong>Bosh ekranga qo‘shish</strong> bilan ilova qilib o‘rnating (Android: Chrome, iPhone: Safari).</p>' +
+    '<p class="phone-code" hidden></p>' +
+    '<p>Kod bir marta ishlaydi va 5 daqiqa amal qiladi. Kompyuter yoniq bo‘lsa, telefon ishlaydi.</p>' +
     '<img alt="Android yoki iPhone ulash uchun QR kod" hidden>' +
     '<div class="actions"><button type="button" class="button primary" data-generate-qr>QR kod yaratish</button>' +
     '<button type="button" class="button" data-copy-phone hidden>Havolani nusxalash</button></div>' +
@@ -35,6 +37,9 @@ async function generatePhoneQR(button) {
     const image = workspaceBody.querySelector('.phone-pair img');
     image.src = 'data:image/png;base64,' + result.qr;
     image.hidden = false;
+    const code = workspaceBody.querySelector('.phone-code');
+    code.textContent = result.code || '';
+    code.hidden = !result.code;
     const copy = workspaceBody.querySelector('[data-copy-phone]');
     const field = workspaceBody.querySelector('.phone-pair input');
     field.value = result.url;

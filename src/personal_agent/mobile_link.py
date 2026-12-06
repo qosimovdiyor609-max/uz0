@@ -22,6 +22,30 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from .setup_wizard import private_json
 
+# The phone app at uz0.uz/app talks to this desktop over the HTTPS relay.
+APP_ORIGINS = {'https://uz0.uz', 'https://www.uz0.uz'}
+PAIR_SERVICE = os.environ.get('UZ0_PAIR_SERVICE', 'https://uz0.uz/api/pair')
+PAIR_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+
+
+def pair_code():
+    """An 8-character code that is easy to read aloud and type on a phone."""
+    return ''.join(secrets.choice(PAIR_ALPHABET) for _ in range(8))
+
+
+def publish_code(code, url, ticket):
+    """Store the code briefly at uz0.uz so the phone app can find this desktop."""
+    from urllib.request import Request, urlopen
+
+    body = json.dumps({'code': code, 'url': url, 'ticket': ticket}).encode()
+    request = Request(PAIR_SERVICE, data=body, method='POST',
+                      headers={'Content-Type': 'application/json', 'User-Agent': 'uz0/1.0'})
+    try:
+        with urlopen(request, timeout=8) as response:
+            return 200 <= response.status < 300
+    except (OSError, ValueError):
+        return False
+
 PHONE_ASSETS = {
     '/pair': 'phone.html',
     '/pair.css': 'phone.css',
@@ -94,8 +118,34 @@ def certificate(root, host=None):
     ).hex()
 
 
+_PULSE = None
+
+
 def app_for(token, tickets=None, health_nonce=None):
     tickets = {} if tickets is None else tickets
+
+    @web.middleware
+    async def cors(req, handler):
+        origin = req.headers.get('Origin', '')
+        allowed = origin in APP_ORIGINS
+        if req.method == 'OPTIONS':
+            if not allowed:
+                raise web.HTTPForbidden()
+            response = web.Response(status=204)
+        else:
+            try:
+                response = await handler(req)
+            except web.HTTPException as error:
+                if allowed:
+                    error.headers['Access-Control-Allow-Origin'] = origin
+                    error.headers['Vary'] = 'Origin'
+                raise
+        if allowed:
+            response.headers.update({'Access-Control-Allow-Origin': origin, 'Vary': 'Origin',
+                                     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+                                     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+                                     'Access-Control-Max-Age': '600'})
+        return response
 
     @web.middleware
     async def authenticate(req, handler):
@@ -115,7 +165,7 @@ def app_for(token, tickets=None, health_nonce=None):
         response.headers['Cache-Control'] = 'no-store'
         return response
 
-    app = web.Application(middlewares=[authenticate], client_max_size=40000)
+    app = web.Application(middlewares=[cors, authenticate], client_max_size=40000)
 
     async def landing(req):
         response = web.FileResponse(Path(__file__).parent / 'desktop' / PHONE_ASSETS[req.path], headers={
@@ -157,6 +207,13 @@ def app_for(token, tickets=None, health_nonce=None):
                     ]
                 }
             )
+        if action == "pulse":
+            from .world_pulse import WorldPulse
+
+            global _PULSE
+            if _PULSE is None:
+                _PULSE = WorldPulse()
+            return web.json_response(await asyncio.to_thread(_PULSE.snapshot, ['rates', 'crypto', 'iss', 'launches', 'football']))
         if action == "news":
             from .hud_evidence import read_news
 
@@ -307,8 +364,14 @@ class PhoneLink:
         self.web_tickets[key] = now + 300
         image = BytesIO()
         pair_url = self.public_url + '/pair#' + key
+        code = pair_code()
+        if publish_code(code, self.public_url, key):
+            pair_url = 'https://uz0.uz/app#k=' + code
+        else:
+            code = ''
         qrcode.make(pair_url).save(image, format='PNG')
-        return {'enabled':True, 'qr':base64.b64encode(image.getvalue()).decode(), 'url':pair_url}
+        return {'enabled':True, 'qr':base64.b64encode(image.getvalue()).decode(), 'url':pair_url,
+                'code':code[:4] + '-' + code[4:] if code else ''}
 
     async def stop_all(self):
         async with self.lock:
