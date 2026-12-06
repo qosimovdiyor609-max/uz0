@@ -12,8 +12,8 @@
     ai: ['AI hisobini ulang', 'uz0’ga yozish va topshiriq berish'],
     connections: ['Ulanishlar'],
   };
-  const providers = {'openai-codex':'ChatGPT obunasi', 'anthropic-subscription':'Claude Max obunasi',
-    anthropic:'Claude API kaliti', openrouter:'OpenRouter'};
+  const providers = {gemini:'Bepul AI (Google Gemini)', 'openai-codex':'ChatGPT obunasi',
+    'anthropic-subscription':'Claude Max obunasi', anthropic:'Claude API kaliti', openrouter:'OpenRouter'};
   const voiceProviders = {gemini:'Gemini Live', openai:'OpenAI Realtime', openrouter:'OpenRouter'};
   const googleServices = {gmail:'Gmail', calendar:'Google Calendar', sheets:'Google Sheets'};
   const permissions = [
@@ -91,7 +91,7 @@
         optionalPermissions.map(permissionCheck).join('') + '</div>';
     case 'ai': {
       const defaults = {'openai-codex':'gpt-6.1-terra', anthropic:'claude-sonnet-4-6',
-        'anthropic-subscription':'claude-sonnet-4-6', openrouter:status.router_model};
+        'anthropic-subscription':'claude-sonnet-4-6', openrouter:status.router_model, gemini:'gemini-2.5-flash'};
       const model = selectedProvider()===provider ? status.ai_model :
         (status.ai_model_preferences?.[provider] || defaults[provider]);
       const models = provider==='openrouter' ? routerModels : status.ai_models?.[provider];
@@ -104,6 +104,11 @@
             ? '<p>Hermes orqali kirish uchun Claude Max va qo‘shimcha foydalanish krediti kerak.</p>' +
               link('Claude foydalanish sozlamalarini ochish','https://claude.ai/settings/usage') +
               '<label class="setup-check"><input name="claude-consent" type="checkbox"> Claude Max va qo‘shimcha kreditdan foydalanishni tasdiqlayman</label>'
+            : provider==='gemini'
+            ? '<p><b>Bepul.</b> 1) Pastdagi havolani oching va Google hisobingiz bilan kiring. ' +
+              '2) “Create API key” tugmasini bosing. 3) Kalitni nusxalab shu yerga qo‘ying. Kunlik limit bor.</p>' +
+              link('Bepul kalit olish (Google AI Studio)','https://aistudio.google.com/apikey') +
+              field('Gemini API kaliti','key','AIza…','password')
             : field('API kaliti','key','','password') +
             (provider==='openrouter' ? link('OpenRouter’da kalit yaratish','https://openrouter.ai/keys')
               : link('Claude Console’da kalit yaratish','https://platform.claude.com/'))) +
@@ -355,7 +360,8 @@
     let note = '';
     if(view==='ai' && !aiVerified() && provider==='openrouter' && status.router) note = 'Kalit saqlangan.';
     if(view==='voice' && status.voice_ready && status.voice_provider===voice) note = 'Jonli ovoz ulangan.';
-    if(view==='bot' && status.bot) note = 'Bot ulangan · @' + status.bot;
+    if(view==='bot' && status.bot) note = 'Bot ulangan · @' + status.bot +
+      (status.bot_owner ? '. Bot faqat egaga javob beradi: @' + status.bot_owner + '. Egani o‘zgartirish: Telegram akkaunt → qayta ulash → “Boshqa egani ulash”.' : '');
     if(view==='accounts') note = status.google.message || (status.google.phase==='waiting' ? 'Google tasdig‘i kutilmoqda.' :
       status.google_services.map(name => googleServices[name] || name).join(' · '));
     if(view==='server' || view==='connections') note = status.deploy.message || (status.bot_vps && view==='server' ? 'Bot VPS’da · ' + status.bot_vps : '');
@@ -442,7 +448,7 @@
         (!status.telegram_credentials_saved || status.telegram_issue?.code==='telegram_identity');
       const chosen = aiWaiting() ? (status.auth.provider==='anthropic' ? 'anthropic-subscription' : 'openai-codex') :
         selectedProvider();
-      provider = Object.hasOwn(providers, chosen) ? chosen : 'openai-codex';
+      provider = Object.hasOwn(providers, chosen) ? chosen : (status.ai_connected ? 'openai-codex' : 'gemini');
       voice = status.voice_provider;
       chatVoice = status.chat_speech_provider || 'gemini';
       startServices = {};

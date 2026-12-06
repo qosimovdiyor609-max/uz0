@@ -127,7 +127,7 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
         if old and await asyncio.to_thread(session_model,old['session_id']) != model:
             old = None
     provider = api[0] if api else CONFIG.get('hermes_provider','openai-codex')
-    if provider not in {'openai-codex','anthropic','openrouter'}:return {'ok':False,'error':'Unsupported configured provider'}
+    if provider not in {'openai-codex','anthropic','openrouter','gemini'}:return {'ok':False,'error':'Unsupported configured provider'}
     args=[str(find_hermes()),'chat','--query-file','-','--oneshot','--format','stream-json',
           '--provider',provider,'--model',model,'--reasoning',reasoning]
     if old:
@@ -191,8 +191,12 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
     env.pop('ANTHROPIC_TOKEN',None)
     env.pop('OPENROUTER_API_KEY', None)
     if api:
-        variable = {'openrouter':'OPENROUTER_API_KEY', 'anthropic':'ANTHROPIC_API_KEY'}[provider]
+        variable = {'openrouter':'OPENROUTER_API_KEY', 'anthropic':'ANTHROPIC_API_KEY',
+                    'gemini':'GEMINI_API_KEY'}[provider]
         env[variable] = api[1]
+    elif provider == 'gemini':
+        if key := configured_secret('GEMINI_API_KEY'):
+            env['GEMINI_API_KEY'] = key
     elif provider == 'openrouter':
         if key := configured_secret('OPENROUTER_API_KEY'):
             env['OPENROUTER_API_KEY'] = key

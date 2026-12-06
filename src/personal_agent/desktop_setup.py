@@ -26,6 +26,8 @@ AI_MODELS = {
                      'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4-mini', 'gpt-5.4'],
     'anthropic-subscription': CLAUDE_MODELS,
     'anthropic': CLAUDE_MODELS,
+    # Google AI Studio keys are free with a daily limit, enough for personal use.
+    'gemini': ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'],
 }
 # A cold Hermes gateway can take up to a minute before the model request starts.
 AI_TEST_TIMEOUT = 120
@@ -238,7 +240,7 @@ class DesktopSetup:
             'router_voice':CONFIG['router_tts_voice'], 'router_live_model':CONFIG['router_live_model'],
             'voice_ready':bool(CONFIG.get('desktop_voice_verified') and voice_key),
             'telegram_voice_ready':bool(os.environ.get('OPENROUTER_API_KEY' if chat_provider == 'openrouter' else 'GEMINI_API_KEY')),
-            'bot':record().get('username', ''), 'bot_running':running, 'bot_vps':CONFIG.get('desktop_bot_on_vps'),
+            'bot':record().get('username', ''), 'bot_owner':CONFIG.get('owner_username') or '', 'bot_running':running, 'bot_vps':CONFIG.get('desktop_bot_on_vps'),
             'instagram':bool(configured_secret('INSTAGRAM_ACCESS_TOKEN')),
             'google_services':google_record().get('services', []), 'google':self.google,
             'deploy':self.deploy}
@@ -259,6 +261,8 @@ class DesktopSetup:
             return bool(configured_secret('OPENROUTER_API_KEY'))
         if provider == 'anthropic' and CONFIG.get('anthropic_api_enabled'):
             return bool(configured_secret('ANTHROPIC_API_KEY'))
+        if provider == 'gemini':
+            return bool(configured_secret('GEMINI_API_KEY'))
         auth = self.wizard.auth
         return (self.ai_credential != (provider, False)
                 or auth.get('phase') == 'connected' and auth.get('provider') == provider)
@@ -441,16 +445,19 @@ class DesktopSetup:
             self.ai_check = {}
             self.ai_check_task = asyncio.create_task(self.verify_login(self.wizard.auth_task))
             return result
-        if provider not in {'openrouter','anthropic'}:
+        if provider not in {'openrouter','anthropic','gemini'}:
             raise ValueError('AI provayderini tanlang.')
         await self.wizard.ensure_stopped()
         if self.wizard.auth.get('phase') == 'waiting':
             raise ValueError('Avval joriy kirishni tugating yoki bekor qiling.')
         self.ai_check = {}
-        variable = 'OPENROUTER_API_KEY' if provider == 'openrouter' else 'ANTHROPIC_API_KEY'
-        candidate = key or configured_secret(variable) or ''
+        variable = {'openrouter':'OPENROUTER_API_KEY', 'gemini':'GEMINI_API_KEY'}.get(provider, 'ANTHROPIC_API_KEY')
+        candidate = (key or configured_secret(variable) or '').strip()
         if provider == 'openrouter':
             await self.check_router_key(candidate)
+        elif provider == 'gemini':
+            if not re.fullmatch(r'(?:AIza|AQ\.)[A-Za-z0-9_.-]{20,200}', candidate):
+                raise ValueError('Google AI Studio’dan olingan bepul API kalitini kiriting.')
         elif not re.fullmatch(r'sk-ant-(?:api|usr)[A-Za-z0-9_-]{10,480}', candidate):
             raise ValueError('Claude Console’dan olingan API kalitini kiriting.')
         for setting, value in [('auth.adopt_external_logins','false'), ('fallback_providers','[]')]:
