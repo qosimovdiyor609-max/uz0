@@ -156,6 +156,9 @@ jobs:
           FILES="uz0-Setup.exe uz0-Windows.zip uz0-macOS.zip uz0-macOS.dmg uz0-source.zip SHA256SUMS.txt"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber
+            # Releases are opened as pre-releases so the site's latest/download link keeps
+            # serving the previous files; promote this one only once its files are uploaded.
+            gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "uz0 $GITHUB_REF_NAME" --generate-notes $FILES
           fi
