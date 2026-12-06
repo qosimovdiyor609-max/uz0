@@ -320,7 +320,7 @@ workspaceBody.addEventListener('submit', async event => {
   function setAtlasMode(mode) {
     if ($('#media-dialog').open) $('#media-dialog').close();
     panel.dataset.mode = mode;
-    $('#atlas-title').textContent = {atlas:'Dunyo xaritasi', trends:'Trend Radar', search:'Ochiq manbalar qidiruvi'}[mode];
+    $('#atlas-title').textContent = {atlas:'Dunyo xaritasi', pulse:'Jonli ma’lumot', trends:'Trend Radar', search:'Ochiq manbalar qidiruvi'}[mode];
     $('#public-research').hidden = mode !== 'search';
     modes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.atlasMode === mode)));
     window.dispatchEvent(new CustomEvent('atlas-mode', {detail:mode}));

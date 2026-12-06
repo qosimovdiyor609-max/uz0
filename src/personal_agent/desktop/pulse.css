@@ -1,0 +1,61 @@
+.atlas-panel[data-mode=pulse] :is(.hud-earth,.story-network,#atlas-inspect,.atlas-foot){display:none}
+.atlas-panel[data-mode=pulse] .atlas-sources{display:none}
+#world-pulse:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0;background:#091d26;color:#e1f3f2}
+.pulse-bar{display:flex;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid #345360}
+.pulse-bar p{margin:0 auto 0 0;font-size:12px;color:#b1c9ce}
+.pulse-grid{flex:1;min-height:0;overflow:auto;padding:12px;display:grid;gap:12px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-content:start;scrollbar-gutter:stable}
+.pulse-card{border:1px solid #345360;border-radius:6px;background:#0d222c;padding:10px 12px;min-width:0}
+.pulse-card.pulse-wide{grid-column:1/-1}
+.pulse-card h3{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.pulse-card h3 small{font-weight:400;color:#8fb0b7;font-size:11px}
+.pulse-card table{width:100%;border-collapse:collapse;font-size:13px}
+.pulse-card td{padding:4px 0;border-bottom:1px solid #1d3a46}
+.pulse-card td:nth-child(2){text-align:right;font-variant-numeric:tabular-nums}
+.pulse-card td:nth-child(3){text-align:right;width:76px}
+.pulse-card small{display:block;color:#8fb0b7;font-size:11px;margin-top:4px}
+.pulse-card p{margin:6px 0;font-size:12.5px;line-height:1.45}
+b.up{color:#7de3a6;font-weight:600}b.down{color:#ff9b8f;font-weight:600}
+.pulse-mini-map{position:relative;aspect-ratio:2/1;border-radius:4px;overflow:hidden;
+  background:#0b2733 url(earth-night.jpg) center/cover;border:1px solid #2b4a57}
+.pulse-mini-map i{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;
+  background:#d4ff3a;box-shadow:0 0 0 4px #d4ff3a44,0 0 14px #d4ff3a;animation:pulse-ping 1.6s infinite}
+@keyframes pulse-ping{50%{box-shadow:0 0 0 9px #d4ff3a22,0 0 18px #d4ff3a}}
+@media (prefers-reduced-motion:reduce){.pulse-mini-map i{animation:none}}
+.pulse-card ul{list-style:none;margin:0;padding:0}
+#pulse-launches li{padding:6px 0;border-bottom:1px solid #1d3a46;display:grid;gap:2px;font-size:12.5px}
+#pulse-launches li span{color:#bcebd9}
+.pulse-leagues{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.pulse-leagues h4{margin:0 0 4px;font-size:12px;color:#bcebd9}
+.pulse-leagues li{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid #1d3a46;font-size:12.5px}
+.pulse-leagues li span:last-of-type{text-align:right}
+.pulse-leagues li b{font-variant-numeric:tabular-nums;min-width:52px;text-align:center}
+.pulse-leagues li small{grid-column:1/-1;margin:0;color:#8fb0b7}
+.pulse-leagues li.live b,.pulse-leagues li.live small{color:#ff9b8f}
+.pulse-radio-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.pulse-radio-tools [role=group]{display:flex;gap:4px}
+.pulse-radio-tools [data-radio]{min-height:30px;padding:4px 10px;border:1px solid #496772;border-radius:4px;background:#102630;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.pulse-radio-tools [data-radio][aria-pressed=true]{background:#1e4a3c;border-color:#7de3a6}
+#pulse-radio-search{display:flex;gap:6px}
+#pulse-radio-search input{min-height:30px;padding:4px 8px;font:inherit;font-size:12px;color:inherit;background:#102630;border:1px solid #496772;border-radius:4px}
+#pulse-player:not([hidden]){display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12.5px;color:#bcebd9}
+#pulse-player audio{height:32px;max-width:100%}
+.pulse-stations{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px}
+.pulse-stations li{border:1px solid #23414d;border-radius:4px;padding:6px 8px;min-width:0}
+.pulse-stations button{all:unset;cursor:pointer;display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pulse-stations button:focus-visible{outline:2px solid #aff5d7}
+.pulse-stations small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#studio .live-stage:has(.atlas-panel[data-mode=pulse]) .source-rail,
+#studio .live-stage:has(.atlas-panel[data-mode=pulse]) + .channel-rail{display:none}
+#studio .atlas-panel[data-mode=pulse]{height:100%}
+.hud-view:not(.floating) #studio > .live-stage:has(.atlas-panel[data-mode=pulse]){display:block;min-height:clamp(545px,78vh,900px)}
+@media (max-width:900px){#studio .atlas-panel[data-mode=pulse]{height:clamp(545px,78vh,900px)}}
+#pulse-site-form{display:flex;gap:6px;margin-bottom:8px}
+#pulse-site-form input{flex:1;min-width:0;min-height:30px;padding:4px 8px;font:inherit;font-size:12.5px;color:inherit;background:#102630;border:1px solid #496772;border-radius:4px}
+.pulse-sites li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #1d3a46;font-size:12.5px}
+.pulse-sites li i{width:9px;height:9px;border-radius:50%;background:#7de3a6}
+.pulse-sites li.down i{background:#ff6b5e;box-shadow:0 0 8px #ff6b5e}
+.pulse-sites li.down small{color:#ff9b8f}
+.pulse-sites li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pulse-sites li small{margin:0}
+.pulse-sites li button{border:0;background:none;color:#8fb0b7;font-size:16px;cursor:pointer;padding:0 4px}

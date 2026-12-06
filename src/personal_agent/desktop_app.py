@@ -43,6 +43,7 @@ class DesktopApi:
         self._files = {}
         self._setup = None
         self._trend_radar = None
+        self._world_pulse = None
         from .desktop_cameras import DesktopCameras
         from .desktop_live import DesktopLive
         self._cameras = DesktopCameras(self._home)
@@ -258,6 +259,24 @@ class DesktopApi:
                         self._trend_radar = TrendRadar()
                 return {'ok': True, 'result': self._trend_radar.snapshot(
                     args.get('scope', 'both'), force=args.get('refresh') is True)}
+            if action == 'world-pulse':
+                from .world_pulse import WorldPulse
+                with self._lock:
+                    if self._world_pulse is None:
+                        self._world_pulse = WorldPulse()
+                parts = args.get('parts')
+                return {'ok': True, 'result': self._world_pulse.snapshot(
+                    parts if isinstance(parts, list) else None, force=args.get('refresh') is True)}
+            if action == 'sites-check':
+                from .world_pulse import check_sites
+                return {'ok': True, 'result': check_sites()}
+            if action == 'sites-save':
+                from .world_pulse import check_sites, save_sites
+                save_sites(args.get('urls'))
+                return {'ok': True, 'result': check_sites()}
+            if action == 'radio-search':
+                from .world_pulse import radio_search
+                return {'ok': True, 'result': radio_search(str(args.get('query', '')))}
             if action == 'trend-open-source':
                 from .desktop_controls import open_url
                 from .trend_radar import allowed_link

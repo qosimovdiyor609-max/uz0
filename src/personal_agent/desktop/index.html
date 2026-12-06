@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.amirsoy.com https://www.gazeta.uz https://global.unitednations.entermediadb.net https://images.data.gov.sg https://weathercam.digitraffic.fi https://volcanoes.usgs.gov https://images.antarctica.gov.au https://images.geonet.org.nz https://www.nps.gov https://cdn.pixelcaster.com https://i.ytimg.com https://ipcamlive.com https://*.ipcamlive.com; frame-src https://www.youtube-nocookie.com https://g2.ipcamlive.com; media-src 'self' blob: https://assemblee-nationale.akamaized.net https://hls.datateam.kz:8456 https://streams.prd.commavservices.eu https://*.a01.azurefd.net https://tv.mtrk.my https://stream.utrk.kg https://*.qazcdn.com https://*.ipeye.ru https://tv-trtworld.medya.trt.com.tr https://dwamdstream103.akamaized.net https://amdlive-ch01-ctnd-com.akamaized.net https://tvbrasil-stream.ebc.com.br; connect-src 'self' blob: https://assemblee-nationale.akamaized.net https://hls.datateam.kz:8456 https://streams.prd.commavservices.eu https://*.a01.azurefd.net https://tv.mtrk.my https://stream.utrk.kg https://*.qazcdn.com https://*.ipeye.ru https://tv-trtworld.medya.trt.com.tr https://dwamdstream103.akamaized.net https://amdlive-ch01-ctnd-com.akamaized.net https://tvbrasil-stream.ebc.com.br">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.amirsoy.com https://www.gazeta.uz https://global.unitednations.entermediadb.net https://images.data.gov.sg https://weathercam.digitraffic.fi https://volcanoes.usgs.gov https://images.antarctica.gov.au https://images.geonet.org.nz https://www.nps.gov https://cdn.pixelcaster.com https://i.ytimg.com https://ipcamlive.com https://*.ipcamlive.com; frame-src https://www.youtube-nocookie.com https://g2.ipcamlive.com; media-src 'self' blob: https: https://assemblee-nationale.akamaized.net https://hls.datateam.kz:8456 https://streams.prd.commavservices.eu https://*.a01.azurefd.net https://tv.mtrk.my https://stream.utrk.kg https://*.qazcdn.com https://*.ipeye.ru https://tv-trtworld.medya.trt.com.tr https://dwamdstream103.akamaized.net https://amdlive-ch01-ctnd-com.akamaized.net https://tvbrasil-stream.ebc.com.br; connect-src 'self' blob: https://assemblee-nationale.akamaized.net https://hls.datateam.kz:8456 https://streams.prd.commavservices.eu https://*.a01.azurefd.net https://tv.mtrk.my https://stream.utrk.kg https://*.qazcdn.com https://*.ipeye.ru https://tv-trtworld.medya.trt.com.tr https://dwamdstream103.akamaized.net https://amdlive-ch01-ctnd-com.akamaized.net https://tvbrasil-stream.ebc.com.br">
   <title>uz0</title>
   <link rel="icon" type="image/png" href="brand-mark.png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="live.css">
   <link rel="stylesheet" href="setup.css">
   <link rel="stylesheet" href="hud.css">
+  <link rel="stylesheet" href="pulse.css">
   <link rel="stylesheet" href="cameras.css">
   <link rel="stylesheet" href="trends.css">
   <link rel="stylesheet" href="a01.css">
@@ -208,6 +209,7 @@
               <header class="instrument-head"><span data-symbol="globe"></span><h2 id="atlas-title">Dunyo xaritasi</h2><time id="atlas-clock"></time><button class="atlas-action" id="map-expand" type="button" aria-pressed="false">Kengaytirish</button></header>
               <nav class="atlas-modes" aria-label="Dunyo">
                 <button type="button" data-atlas-mode="atlas" aria-pressed="true">Xarita</button>
+                <button type="button" data-atlas-mode="pulse" aria-pressed="false">Jonli</button>
                 <button type="button" data-atlas-mode="trends" aria-pressed="false">Trend Radar</button>
                 <button type="button" data-atlas-mode="search" aria-pressed="false">Ochiq manbalar qidiruvi</button>
               </nav>
@@ -220,6 +222,32 @@
                   <button class="button primary" type="submit">Manbalarni qidirish</button>
                 </form>
                 <div id="public-research-results" aria-live="polite"></div>
+              </section>
+              <section id="world-pulse" aria-label="Jonli ma’lumot" hidden>
+                <div class="pulse-bar">
+                  <p id="pulse-status" role="status">Ma’lumotlar yuklanmoqda…</p>
+                  <button id="pulse-ai" class="atlas-action" type="button">Dunyoda nima gap? (AI xulosa)</button>
+                  <button id="pulse-refresh" class="atlas-action" type="button">Yangilash</button>
+                </div>
+                <div class="pulse-grid">
+                  <article class="pulse-card"><h3>Valyuta kurslari <small>Markaziy bank</small></h3><div id="pulse-rates"></div></article>
+                  <article class="pulse-card"><h3>Kripto va oltin <small>CoinGecko · USD</small></h3><div id="pulse-crypto"></div></article>
+                  <article class="pulse-card"><h3>XKS hozir qayerda <small>har 15 soniyada</small></h3><div id="pulse-iss"></div></article>
+                  <article class="pulse-card"><h3>Raketa uchirishlari <small>The Space Devs</small></h3><div id="pulse-launches"></div></article>
+                  <article class="pulse-card pulse-wide"><h3>Saytlarim <small>har 5 daqiqada tekshiriladi</small></h3>
+                    <form id="pulse-site-form"><input name="url" maxlength="300" placeholder="Masalan, uz0.uz" spellcheck="false"><button class="atlas-action" type="submit">Qo‘shish</button></form>
+                    <div id="pulse-sites"></div>
+                  </article>
+                  <article class="pulse-card pulse-wide"><h3>Futbol <small>bugungi o‘yinlar · ESPN</small></h3><div id="pulse-football"></div></article>
+                  <article class="pulse-card pulse-wide"><h3>Radio <small>Radio Browser</small></h3>
+                    <div class="pulse-radio-tools">
+                      <div role="group" aria-label="Radio ro‘yxati"><button type="button" data-radio="uz" aria-pressed="true">O‘zbekiston</button><button type="button" data-radio="world" aria-pressed="false">Dunyo</button></div>
+                      <form id="pulse-radio-search"><input name="q" type="search" maxlength="60" placeholder="Radio qidirish"><button class="atlas-action" type="submit">Qidirish</button></form>
+                    </div>
+                    <div id="pulse-player" hidden><span id="pulse-now"></span><audio id="pulse-audio" controls preload="none"></audio></div>
+                    <div id="pulse-radio"></div>
+                  </article>
+                </div>
               </section>
               <section id="trend-radar" aria-label="Trend radar" hidden>
                 <div class="trend-tools">
@@ -453,5 +481,6 @@
   <script src="hud.js"></script>
   <script src="cameras.js"></script>
   <script src="trends.js"></script>
+  <script src="pulse.js"></script>
 </body>
 </html>
