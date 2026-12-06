@@ -292,3 +292,12 @@ async def test_single_account_without_username(wizard):
     assert (await instance.telegram_owner('me'))['phase']=='connected'
     assert setup.CONFIG['owner_id'] == setup.CONFIG['agent_id'] == 123
     client.get_entity.assert_not_awaited()
+
+
+def test_bot_owner_is_paired_chat_in_single_account_mode(tmp_path, monkeypatch):
+    from personal_agent import setup_bot
+    monkeypatch.setattr(setup_bot, 'CONFIG_PATH', tmp_path / 'missing.json')
+    monkeypatch.setattr(setup_bot, 'CONFIG', {'owner_id': 15, 'agent_id': 15})
+    assert setup_bot.owner_chat({'chat_id': 14}) == 14
+    monkeypatch.setattr(setup_bot, 'CONFIG', {'owner_id': 15, 'agent_id': 16})
+    assert setup_bot.owner_chat({'chat_id': 14}) == 15

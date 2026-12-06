@@ -38,7 +38,12 @@ def record():
 def owner_chat(state):
     import json
     config = json.loads(CONFIG_PATH.read_text(encoding='utf-8')) if CONFIG_PATH.exists() else CONFIG
-    return config.get('owner_id') or state.get('chat_id')
+    owner = config.get('owner_id')
+    # In single-account mode the Telegram service owner is the agent account itself. The person
+    # who paired this bot with the code shown in uz0 is then the human owner of the bot.
+    if owner and owner == config.get('agent_id') and state.get('chat_id'):
+        return state['chat_id']
+    return owner or state.get('chat_id')
 
 
 async def send_document(client, token, chat, path):
