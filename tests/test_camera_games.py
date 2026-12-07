@@ -1,10 +1,12 @@
 import base64
 from unittest.mock import Mock
 
-import numpy as np
 import pytest
 
-from personal_agent import camera_games as games
+np = pytest.importorskip('numpy')
+pytest.importorskip('cv2')
+
+from personal_agent import camera_games as games  # noqa: E402
 
 
 def jpeg_b64(frame):

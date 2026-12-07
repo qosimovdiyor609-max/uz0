@@ -39,7 +39,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 $env:UV_PROJECT_ENVIRONMENT = Join-Path $env:LOCALAPPDATA 'Yordamchi-Desktop\runtime'
 $uvOptions = @{
     FilePath = (Get-Command uv -CommandType Application).Source
-    ArgumentList = @('sync','--python','3.11','--frozen','--no-install-project','--no-dev','--extra','desktop','--extra','calls')
+    ArgumentList = @('sync','--python','3.11','--frozen','--no-install-project','--no-dev','--extra','desktop','--extra','calls','--extra','camera-games')
     WindowStyle = 'Hidden'
     Wait = $true
     PassThru = $true

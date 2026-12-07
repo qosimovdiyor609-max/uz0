@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -e ".[dev,calls,desktop]"
+      - run: python -m pip install -e ".[dev,calls,desktop,camera-games]"
       - name: Install FFmpeg for real audio encoding tests
         run: python -m pip install imageio-ffmpeg==0.6.0
       - name: Add the bundled FFmpeg to PATH

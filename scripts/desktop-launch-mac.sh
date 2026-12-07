@@ -36,7 +36,7 @@ if ! command -v uv >/dev/null; then
   rm -f "$setup"
   setup=
 fi
-extras=(--extra desktop)
+extras=(--extra desktop --extra camera-games)
 if [[ "$(uname -m)" == arm64 && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
   extras+=(--extra calls)
 fi

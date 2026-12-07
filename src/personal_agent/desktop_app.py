@@ -337,7 +337,7 @@ class DesktopApi:
                             from .camera_games import CameraGames
                         except ImportError:
                             raise ValueError('Kamera o‘yinlari o‘rnatilmagan. '
-                                             '`hermes pm install --extra camera-games` kabi o‘rnating.') from None
+                                             'uz0 ni eng so‘nggi versiyaga yangilang (uz0.uz → Yuklab olish).') from None
                         self._camera_games = CameraGames(self._home)
                 games = self._camera_games
                 sub = action[len('camera-games-'):]
