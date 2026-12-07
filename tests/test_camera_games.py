@@ -168,3 +168,13 @@ def test_save_recording_runs_ffmpeg_and_reports_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(games.subprocess, 'run', fake_run)
     with pytest.raises(ValueError, match='MP4'):
         cg.save_recording(base64.b64encode(b'fake-webm').decode('ascii'))
+
+
+def test_media_permission_only_for_own_pages():
+    from personal_agent.desktop_webview_permissions import own_page
+    assert own_page('http://127.0.0.1:8765/index.html')
+    assert own_page('http://localhost:5000/')
+    assert own_page('file:///C:/app/index.html')
+    assert not own_page('https://www.youtube.com/embed/x')
+    assert not own_page('https://evil.example/cam')
+    assert not own_page('')

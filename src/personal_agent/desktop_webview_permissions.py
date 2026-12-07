@@ -12,8 +12,16 @@ already controls.
 """
 import logging
 import sys
+from urllib.parse import urlparse
 
 LOG = logging.getLogger(__name__)
+
+
+def own_page(uri):
+    """Only uz0's own local pages get the camera, never embedded third-party sites (TV, maps, cameras)."""
+    parsed = urlparse(str(uri or ''))
+    return parsed.scheme == 'file' or (parsed.scheme in ('http', 'https')
+                                        and parsed.hostname in ('127.0.0.1', 'localhost', '::1'))
 
 
 def grant_media_permissions(window):
@@ -36,8 +44,9 @@ def grant_media_permissions(window):
                 return
 
             def on_permission_requested(_sender, args):
-                if args.PermissionKind in (CoreWebView2PermissionKind.Camera,
-                                           CoreWebView2PermissionKind.Microphone):
+                if (args.PermissionKind in (CoreWebView2PermissionKind.Camera,
+                                            CoreWebView2PermissionKind.Microphone)
+                        and own_page(args.Uri)):
                     args.State = CoreWebView2PermissionState.Allow
 
             core.PermissionRequested += on_permission_requested
