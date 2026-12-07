@@ -27,7 +27,10 @@ AI_MODELS = {
     'anthropic-subscription': CLAUDE_MODELS,
     'anthropic': CLAUDE_MODELS,
     # Google AI Studio keys are free with a daily limit, enough for personal use.
-    'gemini': ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'],
+    # gemini-2.5-flash is confirmed (2026-12-07) retired for new users/keys (HTTP 404,
+    # "no longer available to new users" — Google's own message points at
+    # gemini-3.5-flash-lite); kept last for owners whose existing key still has access.
+    'gemini': ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash'],
     # Groq hosts open models on its own fast inference chips. The free tier's tokens-per-minute
     # cap is per model and much tighter for the big 70b model, so the smaller instant model is
     # the default to avoid 413/429s on Hermes's one-shot request overhead.

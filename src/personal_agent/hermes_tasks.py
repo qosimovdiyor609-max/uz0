@@ -134,10 +134,13 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
         args+=['--resume',old['session_id']]
     else:
         if not learn:
-            # On the pinned Hermes release an empty CLI string means defaults.
-            # context_engine is an empty built-in toolset; safe-mode disables
-            # plugins/MCP and custom context engines, leaving no executable tools.
-            args+=['--toolsets','context_engine','--safe-mode','--max-turns','1']
+            # context_engine is an empty built-in toolset, so this already has no
+            # executable tools. Deliberately NOT --safe-mode: confirmed live against
+            # the installed Hermes (2026-12-07) that --safe-mode also ignores
+            # config.yaml, which breaks any provider registered there (Groq, Ollama,
+            # or any other named custom endpoint) with "Unknown provider" — even
+            # though it resolves fine, with the same empty toolset, without it.
+            args+=['--toolsets','context_engine','--max-turns','1']
         elif not delegation: args+=['--skills','hpa-personal-agent']
     if learn and delegation:
         profile = {field:delegation.get(field,'') for field in ('name','role','context','folder')}
@@ -191,24 +194,35 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
     env.pop('ANTHROPIC_TOKEN',None)
     env.pop('OPENROUTER_API_KEY', None)
     env.pop('GROQ_API_KEY', None)
+    cli_key = None
     if api:
         # ollama has no credential: it's an unauthenticated local server.
         variable = {'openrouter':'OPENROUTER_API_KEY', 'anthropic':'ANTHROPIC_API_KEY',
                     'gemini':'GEMINI_API_KEY', 'groq':'GROQ_API_KEY'}.get(provider)
         if variable and api[1]:
             env[variable] = api[1]
+            if provider in ('openrouter', 'groq'):
+                cli_key = api[1]
     elif provider == 'gemini':
         if key := configured_secret('GEMINI_API_KEY'):
             env['GEMINI_API_KEY'] = key
     elif provider == 'openrouter':
         if key := configured_secret('OPENROUTER_API_KEY'):
             env['OPENROUTER_API_KEY'] = key
+            cli_key = key
     elif provider == 'groq':
         if key := configured_secret('GROQ_API_KEY'):
             env['GROQ_API_KEY'] = key
+            cli_key = key
     elif provider == 'anthropic' and CONFIG.get('anthropic_api_enabled'):
         if key := configured_secret('ANTHROPIC_API_KEY'):
             env['ANTHROPIC_API_KEY'] = key
+    if cli_key:
+        # Confirmed live against the installed Hermes (2026-12-07): the managed-worker
+        # execution path used by --oneshot does not reliably pick up OPENROUTER_API_KEY
+        # (or GROQ_API_KEY, registered the same custom-provider way) from the environment
+        # alone — it resolves fine once the key is also passed as --api-key.
+        args += ['--api-key', cli_key]
     grant = None
     output_dir = None
     if learn:

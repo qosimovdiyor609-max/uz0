@@ -72,3 +72,33 @@ async def test_run_task_passes_groq_key_and_strips_other_provider_keys(monkeypat
     assert '--provider' in captured['args'] and 'groq' in captured['args']
     assert captured['env']['GROQ_API_KEY'] == 'groq-fixture-key'
     assert 'OPENROUTER_API_KEY' not in captured['env']
+    # Confirmed live (2026-12-07): the managed-worker path can't resolve a
+    # custom-registered provider (groq, ollama) under --safe-mode at all
+    # ("Unknown provider"), and separately needs --api-key, not just the env
+    # var, to actually authenticate — both regressions this test guards.
+    assert '--safe-mode' not in captured['args']
+    assert captured['args'][captured['args'].index('--api-key') + 1] == 'groq-fixture-key'
+
+
+@pytest.mark.asyncio
+async def test_run_task_passes_openrouter_key_via_cli_flag_too(monkeypatch):
+    captured = {}
+
+    async def fake_exec(*args, **kwargs):
+        captured['args'] = args
+        captured['env'] = kwargs['env']
+        process = Mock(returncode=0)
+        process.communicate = AsyncMock(return_value=(b'{"type":"result","ok":true,"text":"salom"}\n', b''))
+        return process
+
+    monkeypatch.setattr(hermes_tasks, 'session_record', lambda key: None)
+    monkeypatch.setattr(hermes_tasks.asyncio, 'create_subprocess_exec', fake_exec)
+    monkeypatch.setattr(hermes_tasks, 'find_hermes', lambda: 'hermes-fixture')
+    monkeypatch.setattr(hermes_tasks, 'configured_secret', lambda name: 'or-fixture-key' if name == 'OPENROUTER_API_KEY' else None)
+    monkeypatch.setattr(hermes_tasks, 'CONFIG', {**hermes_tasks.CONFIG, 'hermes_provider': 'openrouter', 'hermes_model': 'openrouter/auto'})
+    # Steady-state call (no `api` tuple) — same path a real bot reply takes once
+    # OpenRouter is the configured provider.
+    result = await hermes_tasks.run_task('salom', session_key='fixture', learn=False)
+    assert result['ok']
+    assert captured['env']['OPENROUTER_API_KEY'] == 'or-fixture-key'
+    assert captured['args'][captured['args'].index('--api-key') + 1] == 'or-fixture-key'
