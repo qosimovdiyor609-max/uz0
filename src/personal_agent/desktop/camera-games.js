@@ -23,15 +23,29 @@
 
   async function ensureCamera() {
     if (stream) return true;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      status.textContent = 'Bu oyna kamerani qo‘llamaydi. uz0’ni yangilab, qayta urinib ko‘ring.';
+      return false;
+    }
+    status.textContent = 'Kameraga ruxsat so‘ralmoqda…';
+    const timeout = new Promise((_, reject) => setTimeout(
+      () => reject(new Error('Kamera ruxsati 10 soniyada javob bermadi. Windows sozlamalarida '
+        + 'Kamera → uz0 (yoki Desktop apps) ruxsatini tekshiring, so‘ng uz0’ni qayta ishga tushiring.')), 10000));
     try {
-      stream = await navigator.mediaDevices.getUserMedia({video: {width: 640, height: 480}, audio: false});
+      stream = await Promise.race([
+        navigator.mediaDevices.getUserMedia({video: {width: 640, height: 480}, audio: false}),
+        timeout,
+      ]);
       video.srcObject = stream;
       await video.play();
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
       return true;
     } catch (error) {
-      status.textContent = 'Kameraga ruxsat berilmadi: ' + error.message;
+      const reason = error.name === 'NotFoundError' ? 'Kamera topilmadi.'
+        : error.name === 'NotAllowedError' ? 'Kameraga ruxsat berilmadi. Windows sozlamalarida kamera ruxsatini tekshiring.'
+        : error.message;
+      status.textContent = 'Kamera ulanmadi: ' + reason;
       return false;
     }
   }

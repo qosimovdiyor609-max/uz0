@@ -688,6 +688,8 @@ def main():
     api.start_linked_telegram()
     closed = threading.Event()
     if sys.platform == 'win32':
+        from .desktop_webview_permissions import grant_media_permissions
+        grant_media_permissions(window)
         window.events.before_show += lambda: attach_window_identity(window, icon, APP_HOME)
         loaded_once = threading.Event()
 
