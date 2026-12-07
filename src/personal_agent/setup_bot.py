@@ -323,6 +323,13 @@ async def handle_message(client, token, state, msg, run_task):
                         await download(client, token, media, path, limit=20_000_000)
                     except (ValueError, OSError, KeyError) as error:
                         return await send('Telegram fayli yuklanmadi. ' + scrub(str(error))[:260])
+                    try:
+                        indexed = await import_path(path, uri=f"telegram-media:{chat_id}:{source['message_id']}")
+                        task += ('\nIndexed knowledge source: ' + indexed['source_id'] +
+                                '. Retrieve its relevant content through hpa memory; do not load the entire file into context.')
+                    except ValueError as error:
+                        task += ('\nAutomatic indexing needs help: ' + str(error) +
+                                '. Use native Hermes document/vision extraction, then hpa memory ingest-text with this file as provenance.')
                     return await respond(task, path)
             if body:
                 return await respond(task + body)
@@ -400,7 +407,15 @@ async def handle_message(client, token, state, msg, run_task):
                     return await respond(text, voice=True)
                 if private:
                     if text and not msg.get('forward_origin'):
-                        return await respond(text, path)
+                        task = text
+                        try:
+                            indexed = await import_path(path, uri=uri)
+                            task += ('\nIndexed knowledge source: ' + indexed['source_id'] +
+                                    '. Retrieve its relevant content through hpa memory; do not load the entire file into context.')
+                        except ValueError as error:
+                            task += ('\nAutomatic indexing needs help: ' + str(error) +
+                                    '. Use native Hermes document/vision extraction, then hpa memory ingest-text with this file as provenance.')
+                        return await respond(task, path)
                     await import_path(path, uri=uri, caption=text)
                     return await send(f'«{name}» xotiraga qo‘shildi.')
                 parts = await read_file(path)
