@@ -93,7 +93,7 @@
     case 'ai': {
       const defaults = {'openai-codex':'gpt-6.1-terra', anthropic:'claude-sonnet-4-6',
         'anthropic-subscription':'claude-sonnet-4-6', openrouter:status.router_model, gemini:'gemini-2.5-flash',
-        groq:'llama-3.1-8b-instant', ollama:'llama3.3'};
+        groq:'meta-llama/llama-4-scout-17b-16e-instruct', ollama:'llama3.3'};
       const model = selectedProvider()===provider ? status.ai_model :
         (status.ai_model_preferences?.[provider] || defaults[provider]);
       const models = provider==='openrouter' ? routerModels : status.ai_models?.[provider];

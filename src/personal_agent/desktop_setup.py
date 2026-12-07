@@ -31,7 +31,7 @@ AI_MODELS = {
     # Groq hosts open models on its own fast inference chips. The free tier's tokens-per-minute
     # cap is per model and much tighter for the big 70b model, so the smaller instant model is
     # the default to avoid 413/429s on Hermes's one-shot request overhead.
-    'groq': ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'llama-4-scout-17b-16e-instruct'],
+    'groq': ['meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
     # Ollama models are whatever the owner has pulled locally; there is no fixed catalog.
     'ollama': [],
 }
