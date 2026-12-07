@@ -417,21 +417,41 @@ async def _memory_step(pause_check,desktop=False):
         if job:kb.finish_learning(job['id'],type(error).__name__+': '+scrub(str(error))[:450])
 
 
+_LOG_LINE_TIMESTAMP = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d{3}')
+
+
 def hermes_log_tail(since, limit=3):
-    """Return the newest Hermes error-log lines written since ``since``, for setup diagnostics."""
+    """Return the newest Hermes error-log lines actually written at/after ``since``, for setup diagnostics."""
+    cutoff = since - 2
     lines = []
     for name in ('errors.log', 'agent.log'):
         path = HERMES_HOME / 'logs' / name
         try:
-            if path.stat().st_mtime < since - 2:
+            if path.stat().st_mtime < cutoff:
                 continue
             with path.open('rb') as stream:
-                stream.seek(max(0, path.stat().st_size - 6000))
+                stream.seek(max(0, path.stat().st_size - 20000))
                 text = stream.read().decode('utf-8', 'replace')
         except OSError:
             continue
-        found = [line.strip() for line in text.splitlines()
-                 if re.search(r'error|exception|failed|denied|invalid|unauthori|not found|status', line, re.I)]
+        found = []
+        stale_block = False
+        for line in text.splitlines():
+            match = _LOG_LINE_TIMESTAMP.match(line)
+            if match:
+                try:
+                    stamp = datetime.strptime(match[1], '%Y-%m-%d %H:%M:%S').timestamp()
+                except ValueError:
+                    stale_block = False
+                else:
+                    # A timestamped line from before this call started is unrelated, stale
+                    # history; its untimestamped continuation lines (tracebacks) ride along
+                    # with it until the next timestamped line resets the state.
+                    stale_block = stamp < cutoff
+            if stale_block:
+                continue
+            if re.search(r'error|exception|failed|denied|invalid|unauthori|not found|status', line, re.I):
+                found.append(line.strip())
         lines += found[-limit:]
         if lines:
             break

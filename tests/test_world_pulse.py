@@ -104,3 +104,24 @@ def test_hermes_log_tail_reads_recent_errors(tmp_path, monkeypatch):
     tail = hermes_tasks.hermes_log_tail(time.time())
     assert tail == ['ERROR openrouter 402 key sk-or-v…1… insufficient'] or (len(tail) == 1 and '123456789' not in tail[0])
     assert hermes_tasks.hermes_log_tail(time.time() + 100) == []
+
+
+def test_hermes_log_tail_ignores_stale_entries_still_in_the_tail_window(tmp_path, monkeypatch):
+    import time
+    from datetime import datetime, timedelta
+    from personal_agent import hermes_tasks
+    logs = tmp_path / 'logs'
+    logs.mkdir()
+    now = datetime.now()
+    stale_stamp = (now - timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S,000')
+    fresh_stamp = now.strftime('%Y-%m-%d %H:%M:%S,000')
+    # A call that started a moment ago must not surface an hour-old error that happens to
+    # still sit inside the file's read window just because the file was touched again since.
+    content = (f'{stale_stamp} ERROR old.module Stale failure from an earlier run\n'
+               'Traceback (most recent call last):\n  File "old.py", line 1\nValueError: old detail\n'
+               f'{fresh_stamp} ERROR new.module Fresh failed request\n')
+    (logs / 'errors.log').write_text(content, encoding='utf-8')
+    monkeypatch.setattr(hermes_tasks, 'HERMES_HOME', tmp_path)
+    tail = hermes_tasks.hermes_log_tail(time.time() - 5)
+    assert any('Fresh failed request' in line for line in tail)
+    assert not any('Stale failure' in line or 'old detail' in line for line in tail)
