@@ -165,6 +165,12 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
             "Use hpa-personal-agent for Telegram, exact reminders, knowledge and research. "
             "Use hpa rules for recurring group automations and receipt reports, hpa hud for current Uzbekistan "
             "news or public camera questions, and memory watch-folder for ongoing folder indexing. "
+            + (f"The owner has a Frigate NVR connected at {CONFIG['frigate_url']}: new events are already sent to "
+               "Telegram automatically with an AI caption, so never re-announce one yourself. For counting or "
+               "'how many X today' questions, run `hpa frigate events --today` (optionally `--label car`, "
+               "`--label person`, etc. using Frigate's own English label names) and report its JSON count/list "
+               "in Uzbek; never guess a count from memory. "
+               if CONFIG.get('frigate_url') else "") +
             "Use the working instance's CLI prefix in the skill. Cite publication time or frame capture time. "
             + (f"For real-time voice call requests, reply with this guidance: {BOT_CALL_GUIDANCE} "
                if bot_only() else

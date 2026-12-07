@@ -204,6 +204,9 @@ def main(argv=None):
         elif argv and argv[0]=='rules':
             from .workflows import command
             result = command(argv[1:])
+        elif argv and argv[0]=='frigate':
+            from .frigate import command
+            result = command(argv[1:])
         elif argv and argv[0]=='memory':result=memory(argv[1:])
         else:
             p=argparse.ArgumentParser(prog='a01',description='uz0 personal AI workspace')

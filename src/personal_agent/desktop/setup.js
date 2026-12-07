@@ -179,7 +179,13 @@
           link('Telegram’da BotFather’ni ochish','https://t.me/BotFather') + field('Bot tokeni','key','','password') +
           action('Bot tokenini tekshirish','bot')) +
         (mode!=='wizard' && status.bot && !status.bot_vps && !botLink
-          ? action(status.bot_running ? 'Botni to‘xtatish' : 'Botni ishga tushirish', status.bot_running ? 'bot-stop' : 'bot-start') : '');
+          ? action(status.bot_running ? 'Botni to‘xtatish' : 'Botni ishga tushirish', status.bot_running ? 'bot-stop' : 'bot-start') : '') +
+        (mode!=='wizard' && status.bot && !botLink ? '<details id="frigate-settings"' + (status.frigate_url?' open':'') + '>' +
+          '<summary>Biznes kamera (Frigate)</summary>' +
+          '<p>Frigate NVR voqealarini shu bot orqali Telegram’ga yuboradi va “bugun nechta mashina keldi” kabi savollarga javob beradi.</p>' +
+          field('Frigate manzili','frigate-url','http://192.168.1.50:5000','text',status.frigate_url) +
+          field('Telegram chat (ID yoki @guruh)','frigate-chat','','text',status.frigate_chat) +
+          action('Frigate sozlamasini saqlash','frigate-save') + '</details>' : '');
     case 'telegram': {
       const phase = status.telegram_phase;
       if(status.telegram_connected) return '<p id="setup-telegram-state" role="status"></p>' +
@@ -634,6 +640,12 @@
         await call(operation,{model:read('model'),key:read('key')});
         clear('key');
         return;
+      }
+      if(operation==='frigate-save') {
+        await call(operation,{url:read('frigate-url'),chat:read('frigate-chat')});
+        await refresh();
+        render(true);
+        return 'Frigate sozlamasi saqlandi.';
       }
       if(operation==='bot') {
         const result=await call('bot',{key:read('key')});

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="hud.css">
   <link rel="stylesheet" href="pulse.css">
   <link rel="stylesheet" href="cameras.css">
+  <link rel="stylesheet" href="camera-games.css">
   <link rel="stylesheet" href="trends.css">
   <link rel="stylesheet" href="a01.css">
   <link rel="stylesheet" href="agent-portrait.css">
@@ -40,6 +41,7 @@
             <nav class="agent-launcher" aria-label="Agent vositalari">
               <button type="button" class="button" id="agent-connections"><span data-symbol="settings"></span>Ulanishlar</button>
               <button type="button" class="button" id="agent-camera-jump"><span data-symbol="camera"></span>Uy kameralari</button>
+              <button type="button" class="button" id="camera-games-jump"><span data-symbol="camera"></span>Kamera o‘yinlari</button>
               <button type="button" class="button" data-agent-panel="subagents"><span data-symbol="layers"></span>Subagentlar</button>
               <button type="button" class="button" data-agent-panel="connectors"><span data-symbol="link"></span>Connectorlar va MCP</button>
               <button type="button" class="button" data-agent-panel="skills"><span data-symbol="file"></span>Skillar</button>
@@ -182,6 +184,37 @@
                   <div id="home-camera-answer" role="status" hidden></div>
                 </section>
               </section>
+          </dialog>
+          <dialog id="camera-games-dialog" class="agent-utility" aria-labelledby="camera-games-title"><header class="media-dialog-head"><h2 id="camera-games-title">Kamera o‘yinlari</h2><button class="button" type="button" id="camera-games-close">Yopish</button></header>
+            <section id="camera-games" aria-labelledby="camera-games-title">
+              <div class="home-camera-toolbar">
+                <label>O‘yin<select id="camera-games-select">
+                  <option value="">Oddiy kamera</option>
+                  <option value="cloak">Ko‘rinmas plash</option>
+                  <option value="clothing">Virtual kiyim</option>
+                </select></label>
+                <p id="camera-games-status" role="status">Kamera ulanmoqda…</p>
+              </div>
+              <div id="camera-games-colors" class="home-camera-actions" hidden>
+                <button type="button" data-color="qizil">Qizil</button>
+                <button type="button" data-color="kok">Ko‘k</button>
+                <button type="button" data-color="yashil">Yashil</button>
+              </div>
+              <button id="camera-games-background" class="atlas-action" type="button" hidden>Fonni suratga olish</button>
+              <div id="camera-games-clothing-row" class="home-camera-actions" hidden>
+                <label class="atlas-action" for="camera-games-clothing-input">Kiyim rasmini tanlash (PNG)
+                  <input id="camera-games-clothing-input" type="file" accept="image/png,image/webp" hidden></label>
+                <small id="camera-games-clothing-name">Kiyim rasmi tanlanmagan</small>
+              </div>
+              <div class="camera-games-stage">
+                <video id="camera-games-video" autoplay playsinline muted hidden></video>
+                <canvas id="camera-games-canvas"></canvas>
+              </div>
+              <div class="home-camera-actions">
+                <button id="camera-games-snapshot" class="atlas-action" type="button">Rasmga olish</button>
+                <button id="camera-games-record" class="atlas-action camera-primary" type="button">Video yozib olish</button>
+              </div>
+            </section>
           </dialog>
         </section>
         <section id="studio" hidden aria-label="Jonli yordamchi">
@@ -480,6 +513,7 @@
   <script src="story-links.js"></script>
   <script src="hud.js"></script>
   <script src="cameras.js"></script>
+  <script src="camera-games.js"></script>
   <script src="trends.js"></script>
   <script src="pulse.js"></script>
 </body>

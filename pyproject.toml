@@ -22,6 +22,9 @@ dependencies = [
 [project.optional-dependencies]
 calls = ["py-tgcalls==2.3.3", "ntgcalls==2.2.5"]
 semantic = ["fastembed>=0.9.1,<1"]
+# Camera games: color-based invisibility cloak (OpenCV) and pose-based virtual
+# clothing (MediaPipe). Headless build — no cv2 GUI window is ever opened.
+camera-games = ["opencv-python-headless>=4.10,<5", "mediapipe>=0.10,<1; python_version < '3.13'"]
 dev = [
     "pytest>=8,<10",
     "pytest-asyncio>=1,<2",

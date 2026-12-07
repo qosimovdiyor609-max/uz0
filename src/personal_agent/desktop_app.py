@@ -49,6 +49,7 @@ class DesktopApi:
         from .desktop_live import DesktopLive
         self._cameras = DesktopCameras(self._home)
         self._live = DesktopLive(self._rpc, cameras=self._cameras)
+        self._camera_games = None
 
     def _telegram_for_subagents(self):
         from .subagent_telegram import SubagentTelegram
@@ -328,6 +329,36 @@ class DesktopApi:
                     result = self._cameras.ask(args.get('question', ''), identity=args.get('id', ''))
                 else:
                     raise ValueError('Noma’lum kamera amali.')
+                return {'ok': True, 'result': result}
+            if action.startswith('camera-games-'):
+                with self._lock:
+                    if self._camera_games is None:
+                        try:
+                            from .camera_games import CameraGames
+                        except ImportError:
+                            raise ValueError('Kamera o‘yinlari o‘rnatilmagan. '
+                                             '`hermes pm install --extra camera-games` kabi o‘rnating.') from None
+                        self._camera_games = CameraGames(self._home)
+                games = self._camera_games
+                sub = action[len('camera-games-'):]
+                if sub == 'status':
+                    result = games.status()
+                elif sub == 'select':
+                    result = games.select_game(args.get('game', ''))
+                elif sub == 'color':
+                    result = games.set_color(args.get('color', ''))
+                elif sub == 'background':
+                    result = games.capture_background(args.get('jpeg', ''))
+                elif sub == 'clothing':
+                    result = games.set_clothing(args.get('name', ''), args.get('image', ''))
+                elif sub == 'process':
+                    result = {'jpeg': games.process(args.get('jpeg', ''))}
+                elif sub == 'snapshot':
+                    result = games.save_snapshot(args.get('jpeg', ''))
+                elif sub == 'recording':
+                    result = games.save_recording(args.get('webm', ''))
+                else:
+                    raise ValueError('Noma’lum kamera o‘yini amali.')
                 return {'ok': True, 'result': result}
             if action.startswith('setup-'):
                 if action.startswith('setup-instagram-') and args.get('environment', 'local') != 'local':

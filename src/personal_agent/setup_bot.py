@@ -642,11 +642,16 @@ async def serve_with_memory():
     caught_up = asyncio.Event()
     rules = asyncio.create_task(rule_worker(Workflows(),f"bot:{state.get('bot_id')}",send,
                                     lambda: scheduler_snapshot().get('paused',False), caught_up.is_set))
+    from .frigate import monitor as frigate_monitor
+    frigate_stop = asyncio.Event()
+    frigate = asyncio.create_task(frigate_monitor(frigate_stop))
     try:
         await serve(caught_up)
     finally:
         rules.cancel()
         await asyncio.gather(rules,return_exceptions=True)
+        frigate_stop.set()
+        await asyncio.gather(frigate, return_exceptions=True)
         if worker:
             worker.cancel()
             await asyncio.gather(worker, return_exceptions=True)

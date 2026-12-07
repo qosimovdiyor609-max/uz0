@@ -239,6 +239,7 @@ class DesktopSetup:
             'telegram_autostart':CONFIG.get('desktop_start_telegram', True),
             'stranger_ai_reply':CONFIG.get('stranger_ai_reply', True),
             'voice_note_replies':CONFIG.get('voice_note_replies', True),
+            'frigate_url':CONFIG.get('frigate_url', ''), 'frigate_chat':CONFIG.get('frigate_chat', ''),
             'permissions':self.permission_status(), 'platform':sys.platform,
             'ai_model':CONFIG['hermes_model'], 'router':bool(os.environ.get('OPENROUTER_API_KEY')),
             'ai_models':AI_MODELS, 'ai_model_preferences':CONFIG.get('desktop_ai_models', {}),
@@ -999,6 +1000,16 @@ class DesktopSetup:
             if type(enabled) is not bool:
                 raise ValueError('Ovozli javobni yoqish/o‘chirishni tanlang.')
             save_config({'voice_note_replies':enabled})
+            return {}
+        if action == 'frigate-save':
+            url = str(data.get('url','')).strip()
+            chat = str(data.get('chat','')).strip()
+            if url:
+                from .frigate import checked_base_url
+                url = checked_base_url(url)
+            if url and not chat:
+                raise ValueError('Voqealar yuboriladigan Telegram chatni tanlang.')
+            save_config({'frigate_url':url, 'frigate_chat':chat})
             return {}
         if action == 'telegram-verify': return await self.wizard.telegram_verify(data)
         if action == 'telegram-owner': return await self.wizard.telegram_owner(data['username'])
