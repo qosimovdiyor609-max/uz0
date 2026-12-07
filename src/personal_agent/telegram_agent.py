@@ -353,7 +353,10 @@ class TelegramAgent:
         seen[sender] = today
         self.store.save()
         try:
-            who = utils.get_display_name(await event.get_sender()) or sender
+            person = await event.get_sender()
+            who = (utils.get_display_name(person)
+                   or ' '.join(filter(None, (getattr(person, 'first_name', ''), getattr(person, 'last_name', ''))))
+                   or sender)
         except Exception:
             who = sender
         await self.notify(f"Yangi suhbat: {who} (ID {sender}) yozdi.\n\n{text[:500]}")
