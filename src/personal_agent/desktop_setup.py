@@ -35,6 +35,10 @@ AI_MODELS = {
     # Ollama models are whatever the owner has pulled locally; there is no fixed catalog.
     'ollama': [],
 }
+# This Hermes release has no built-in 'groq' provider profile (confirmed via its own
+# "Unknown provider 'groq'" AuthError); it is registered as a named custom OpenAI-compatible
+# endpoint the same way Ollama is, via `hermes config set providers.groq.base_url ...`.
+GROQ_BASE_URL = 'https://api.groq.com/openai/v1'
 # A cold Hermes gateway can take up to a minute before the model request starts.
 AI_TEST_TIMEOUT = 120
 CLAUDE_PREPARE_TIMEOUT = 240
@@ -493,6 +497,7 @@ class DesktopSetup:
         elif provider == 'groq':
             if not re.fullmatch(r'gsk_[A-Za-z0-9]{10,100}', candidate):
                 raise ValueError('Groq Console’dan olingan API kalitini kiriting.')
+            await self.wizard.configure('providers.groq.base_url', GROQ_BASE_URL)
         elif not re.fullmatch(r'sk-ant-(?:api|usr)[A-Za-z0-9_-]{10,480}', candidate):
             raise ValueError('Claude Console’dan olingan API kalitini kiriting.')
         for setting, value in [('auth.adopt_external_logins','false'), ('fallback_providers','[]')]:

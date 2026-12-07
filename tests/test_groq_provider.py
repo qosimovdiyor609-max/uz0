@@ -37,6 +37,10 @@ async def test_choose_groq_saves_the_key_and_config(monkeypatch):
     assert result == {'ok': True}
     desktop.test_ai.assert_awaited_once_with(model='llama-3.3-70b-versatile', api=('groq', key))
     saved_secret.assert_called_once_with('GROQ_API_KEY', key)
+    # This Hermes build has no built-in 'groq' provider profile; it must be registered as a
+    # named custom endpoint before test_ai runs, the same way Ollama is.
+    configured = [call.args for call in desktop.wizard.configure.call_args_list]
+    assert ('providers.groq.base_url', setup.GROQ_BASE_URL) in configured
     assert saved_config.call_args.args[0]['hermes_provider'] == 'groq'
     assert saved_config.call_args.args[0]['hermes_model'] == 'llama-3.3-70b-versatile'
 
