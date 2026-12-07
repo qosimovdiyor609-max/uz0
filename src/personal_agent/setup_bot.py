@@ -440,6 +440,48 @@ async def handle_message(client, token, state, msg, run_task):
                           + (f'\n\n{link}' if link else ''))
 
 
+def handle_business_connection(state, connection):
+    connections = state.setdefault('business_connections', {})
+    connections[connection['id']] = {'owner_chat_id': connection.get('user_chat_id'),
+                                     'enabled': connection.get('is_enabled', True)}
+    private_json(STATE_FILE, state)
+
+
+async def handle_business_message(client, token, state, msg, run_task):
+    from .personalization import stranger_reply_prompt
+
+    connection_id = msg.get('business_connection_id')
+    connection = state.get('business_connections', {}).get(connection_id)
+    if not connection or not connection.get('enabled', True):
+        return
+    sender = msg.get('from', {}).get('id')
+    if sender == connection.get('owner_chat_id'):
+        return  # The owner's own message to a customer, not an incoming one to answer.
+    if not CONFIG.get('stranger_ai_reply', True):
+        return
+    text = (msg.get('text') or msg.get('caption') or '').strip()
+    if not text or len(text) > 4000:
+        return
+    result = await run_task(stranger_reply_prompt(text), session_key='business-chat',
+                            learn=False, source_trust='assistant')
+    reply = (result.get('text') or '').strip() if result.get('ok') else ''
+    chat_id = msg.get('chat', {}).get('id')
+    if reply and chat_id:
+        await call(client, token, 'sendMessage', chat_id=chat_id, text=reply[:3500],
+                  business_connection_id=connection_id, link_preview_options={'is_disabled': True})
+    seen = state.setdefault('business_contacts', {})
+    today = datetime.now(timezone.utc).date().isoformat()
+    if seen.get(str(sender)) != today:
+        seen[str(sender)] = today
+        private_json(STATE_FILE, state)
+        sender_info = msg.get('from', {})
+        name = ' '.join(filter(None, (sender_info.get('first_name'), sender_info.get('last_name'))))
+        owner = owner_chat(state)
+        if owner:
+            await call(client, token, 'sendMessage', chat_id=owner,
+                      text=f"Business: {name or sender} yozdi.\n\n{text[:500]}")
+
+
 def media_message(msg):
     return bool(attachment(msg)[0] or msg.get('forward_origin'))
 
@@ -495,6 +537,21 @@ async def poll_updates(caught_up, state, archive, ready, run_task, updates_types
                     caught_up.clear()
                 failures = 0
                 for item in updates:
+                    connection = item.get('business_connection')
+                    if connection:
+                        handle_business_connection(state, connection)
+                        state['offset'] = item['update_id']+1
+                        private_json(STATE_FILE,state)
+                        continue
+                    business_msg = item.get('business_message') or item.get('edited_business_message')
+                    if business_msg:
+                        state['offset'] = item['update_id']+1
+                        private_json(STATE_FILE,state)
+                        try:
+                            await handle_business_message(client,token,state,business_msg,run_task)
+                        except Exception as error:
+                            LOG.warning('Business message handling failed: %s', type(error).__name__)
+                        continue
                     msg = item.get('message',{})
                     chat = msg.get('chat', {})
                     private = chat.get('type') == 'private'

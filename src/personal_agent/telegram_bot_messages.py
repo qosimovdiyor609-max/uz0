@@ -5,7 +5,8 @@ import json
 from .database import connect
 from .voice_common import STATE
 
-UPDATES = ('message', 'edited_message', 'channel_post', 'edited_channel_post')
+UPDATES = ('message', 'edited_message', 'channel_post', 'edited_channel_post',
+           'business_connection', 'business_message', 'edited_business_message')
 
 
 class BotMessages:

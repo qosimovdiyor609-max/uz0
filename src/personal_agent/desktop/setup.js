@@ -170,6 +170,8 @@
       if(status.telegram_connected) return '<p id="setup-telegram-state" role="status"></p>' +
         '<label class="setup-check"><input type="checkbox" name="telegram-autostart" ' +
         (status.telegram_autostart!==false?'checked':'') + '>uz0 ochilganda Telegram akkauntini ishga tushirish</label>' +
+        '<label class="setup-check"><input type="checkbox" name="stranger-reply" ' +
+        (status.stranger_ai_reply!==false?'checked':'') + '>Begona odamlarga AI javob bersin (ega nomidan emas, yordamchi sifatida)</label>' +
         (mode!=='wizard' ? action('Telegram xizmatini ishga tushirish','telegram-service-start') : '');
       if(phase==='owner') return '<p>uz0’ni qaysi Telegram akkauntidan boshqarishni tanlang.</p>' + action('Shu akkauntdan foydalanish','telegram-self') +
         field('Boshqa akkauntdan boshqarish uchun @username','username') + action('Boshqa egani ulash','telegram-owner') +
@@ -688,6 +690,16 @@
         await call('telegram-autostart',{enabled:input.checked});
         return 'Telegram ishga tushirish sozlamasi saqlandi.';
       }).finally(()=>{input.checked=status.telegram_autostart!==false;input.disabled=false;});
+      return;
+    }
+    if(event.target.name==='stranger-reply') {
+      const input=event.target;
+      if(pending) {input.checked=status.stranger_ai_reply!==false;return;}
+      input.disabled=true;
+      busy(async()=>{
+        await call('stranger-reply',{enabled:input.checked});
+        return 'Sozlama saqlandi.';
+      }).finally(()=>{input.checked=status.stranger_ai_reply!==false;input.disabled=false;});
       return;
     }
     if(event.target.name==='model') {refreshLabels();return;}

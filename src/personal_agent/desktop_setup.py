@@ -224,6 +224,7 @@ class DesktopSetup:
             'telegram_ready':bool(telegram_runtime.get('ready')),
             'telegram_username':CONFIG.get('agent_username', ''),
             'telegram_autostart':CONFIG.get('desktop_start_telegram', True),
+            'stranger_ai_reply':CONFIG.get('stranger_ai_reply', True),
             'permissions':self.permission_status(), 'platform':sys.platform,
             'ai_model':CONFIG['hermes_model'], 'router':bool(os.environ.get('OPENROUTER_API_KEY')),
             'ai_models':AI_MODELS, 'ai_model_preferences':CONFIG.get('desktop_ai_models', {}),
@@ -944,6 +945,12 @@ class DesktopSetup:
             if type(enabled) is not bool:
                 raise ValueError('Telegram uchun avtomatik ishga tushirishni tanlang.')
             save_config({'desktop_start_telegram':enabled})
+            return {}
+        if action == 'stranger-reply':
+            enabled = data.get('enabled')
+            if type(enabled) is not bool:
+                raise ValueError('Begonalarga AI javobini yoqish/o‘chirishni tanlang.')
+            save_config({'stranger_ai_reply':enabled})
             return {}
         if action == 'telegram-verify': return await self.wizard.telegram_verify(data)
         if action == 'telegram-owner': return await self.wizard.telegram_owner(data['username'])
