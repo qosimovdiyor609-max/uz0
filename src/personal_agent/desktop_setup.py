@@ -28,6 +28,10 @@ AI_MODELS = {
     'anthropic': CLAUDE_MODELS,
     # Google AI Studio keys are free with a daily limit, enough for personal use.
     'gemini': ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'],
+    # Groq hosts open models on its own fast inference chips; the free tier has a daily limit too.
+    'groq': ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    # Ollama models are whatever the owner has pulled locally; there is no fixed catalog.
+    'ollama': [],
 }
 # A cold Hermes gateway can take up to a minute before the model request starts.
 AI_TEST_TIMEOUT = 120
@@ -225,6 +229,7 @@ class DesktopSetup:
             'telegram_username':CONFIG.get('agent_username', ''),
             'telegram_autostart':CONFIG.get('desktop_start_telegram', True),
             'stranger_ai_reply':CONFIG.get('stranger_ai_reply', True),
+            'voice_note_replies':CONFIG.get('voice_note_replies', True),
             'permissions':self.permission_status(), 'platform':sys.platform,
             'ai_model':CONFIG['hermes_model'], 'router':bool(os.environ.get('OPENROUTER_API_KEY')),
             'ai_models':AI_MODELS, 'ai_model_preferences':CONFIG.get('desktop_ai_models', {}),
@@ -264,6 +269,10 @@ class DesktopSetup:
             return bool(configured_secret('ANTHROPIC_API_KEY'))
         if provider == 'gemini':
             return bool(configured_secret('GEMINI_API_KEY'))
+        if provider == 'groq':
+            return bool(configured_secret('GROQ_API_KEY'))
+        if provider == 'ollama':
+            return bool(CONFIG.get('ollama_base_url'))
         auth = self.wizard.auth
         return (self.ai_credential != (provider, False)
                 or auth.get('phase') == 'connected' and auth.get('provider') == provider)
@@ -446,19 +455,42 @@ class DesktopSetup:
             self.ai_check = {}
             self.ai_check_task = asyncio.create_task(self.verify_login(self.wizard.auth_task))
             return result
-        if provider not in {'openrouter','anthropic','gemini'}:
+        if provider == 'ollama':
+            base_url = (key or CONFIG.get('ollama_base_url') or 'http://localhost:11434/v1').strip()
+            if not re.fullmatch(r'https?://[\w.-]+(?::\d+)?(?:/[\w./-]*)?', base_url):
+                raise ValueError('Ollama serveri manzilini tekshiring (masalan http://localhost:11434/v1).')
+            await self.wizard.ensure_stopped()
+            if self.wizard.auth.get('phase') == 'waiting':
+                raise ValueError('Avval joriy kirishni tugating yoki bekor qiling.')
+            self.ai_check = {}
+            await self.wizard.configure('providers.ollama.base_url', base_url)
+            for setting, value in [('auth.adopt_external_logins','false'), ('fallback_providers','[]')]:
+                await self.wizard.configure(setting, value)
+            result = await self.test_ai(model=model, api=('ollama', ''))
+            for setting, value in [('model.provider','ollama'), ('model.default',model)]:
+                await self.wizard.configure(setting, value)
+            models = dict(CONFIG.get('desktop_ai_models', {}), **{'ollama': model})
+            save_config({'hermes_provider':'ollama','hermes_model':model,'ai_connected':True,'ai_verified':True,
+                        'anthropic_api_enabled':False,'ollama_base_url':base_url,'desktop_ai_models':models})
+            self.wizard.auth = {'phase':'idle','urls':[],'code':'','provider':''}
+            return result
+        if provider not in {'openrouter','anthropic','gemini','groq'}:
             raise ValueError('AI provayderini tanlang.')
         await self.wizard.ensure_stopped()
         if self.wizard.auth.get('phase') == 'waiting':
             raise ValueError('Avval joriy kirishni tugating yoki bekor qiling.')
         self.ai_check = {}
-        variable = {'openrouter':'OPENROUTER_API_KEY', 'gemini':'GEMINI_API_KEY'}.get(provider, 'ANTHROPIC_API_KEY')
+        variable = {'openrouter':'OPENROUTER_API_KEY', 'gemini':'GEMINI_API_KEY',
+                   'groq':'GROQ_API_KEY'}.get(provider, 'ANTHROPIC_API_KEY')
         candidate = (key or configured_secret(variable) or '').strip()
         if provider == 'openrouter':
             await self.check_router_key(candidate)
         elif provider == 'gemini':
             if not re.fullmatch(r'(?:AIza|AQ\.)[A-Za-z0-9_.-]{20,200}', candidate):
                 raise ValueError('Google AI Studio’dan olingan bepul API kalitini kiriting.')
+        elif provider == 'groq':
+            if not re.fullmatch(r'gsk_[A-Za-z0-9]{10,100}', candidate):
+                raise ValueError('Groq Console’dan olingan API kalitini kiriting.')
         elif not re.fullmatch(r'sk-ant-(?:api|usr)[A-Za-z0-9_-]{10,480}', candidate):
             raise ValueError('Claude Console’dan olingan API kalitini kiriting.')
         for setting, value in [('auth.adopt_external_logins','false'), ('fallback_providers','[]')]:
@@ -951,6 +983,12 @@ class DesktopSetup:
             if type(enabled) is not bool:
                 raise ValueError('Begonalarga AI javobini yoqish/o‘chirishni tanlang.')
             save_config({'stranger_ai_reply':enabled})
+            return {}
+        if action == 'voice-note-replies':
+            enabled = data.get('enabled')
+            if type(enabled) is not bool:
+                raise ValueError('Ovozli javobni yoqish/o‘chirishni tanlang.')
+            save_config({'voice_note_replies':enabled})
             return {}
         if action == 'telegram-verify': return await self.wizard.telegram_verify(data)
         if action == 'telegram-owner': return await self.wizard.telegram_owner(data['username'])

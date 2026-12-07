@@ -13,7 +13,8 @@
     connections: ['Ulanishlar'],
   };
   const providers = {gemini:'Bepul AI (Google Gemini)', 'openai-codex':'ChatGPT obunasi',
-    'anthropic-subscription':'Claude Max obunasi', anthropic:'Claude API kaliti', openrouter:'OpenRouter'};
+    'anthropic-subscription':'Claude Max obunasi', anthropic:'Claude API kaliti', openrouter:'OpenRouter',
+    groq:'Groq (tez va bepul)', ollama:'Ollama (offline, kompyuterda)'};
   const voiceProviders = {gemini:'Gemini Live', openai:'OpenAI Realtime', openrouter:'OpenRouter'};
   const googleServices = {gmail:'Gmail', calendar:'Google Calendar', sheets:'Google Sheets'};
   const permissions = [
@@ -91,7 +92,8 @@
         optionalPermissions.map(permissionCheck).join('') + '</div>';
     case 'ai': {
       const defaults = {'openai-codex':'gpt-6.1-terra', anthropic:'claude-sonnet-4-6',
-        'anthropic-subscription':'claude-sonnet-4-6', openrouter:status.router_model, gemini:'gemini-2.5-flash'};
+        'anthropic-subscription':'claude-sonnet-4-6', openrouter:status.router_model, gemini:'gemini-2.5-flash',
+        groq:'llama-3.3-70b-versatile', ollama:'llama3.3'};
       const model = selectedProvider()===provider ? status.ai_model :
         (status.ai_model_preferences?.[provider] || defaults[provider]);
       const models = provider==='openrouter' ? routerModels : status.ai_models?.[provider];
@@ -109,10 +111,21 @@
               '2) “Create API key” tugmasini bosing. 3) Kalitni nusxalab shu yerga qo‘ying. Kunlik limit bor.</p>' +
               link('Bepul kalit olish (Google AI Studio)','https://aistudio.google.com/apikey') +
               field('Gemini API kaliti','key','AIza…','password')
+            : provider==='groq'
+            ? '<p><b>Tez va bepul.</b> 1) Pastdagi havolani oching va ro‘yxatdan o‘ting. ' +
+              '2) API kalit yarating. 3) Kalitni nusxalab shu yerga qo‘ying.</p>' +
+              link('Bepul kalit olish (Groq Console)','https://console.groq.com/keys') +
+              field('Groq API kaliti','key','gsk_…','password')
+            : provider==='ollama'
+            ? '<p><b>Internetsiz, bepul.</b> Kompyuteringizda <a href="https://ollama.com" target="_blank">Ollama</a> ' +
+              'o‘rnatilgan va ishga tushirilgan bo‘lishi kerak (<code>ollama serve</code>), model yuklab olingan ' +
+              '(masalan <code>ollama pull llama3.3</code>).</p>' +
+              field('Ollama serveri manzili','key','http://localhost:11434/v1')
             : field('API kaliti','key','','password') +
             (provider==='openrouter' ? link('OpenRouter’da kalit yaratish','https://openrouter.ai/keys')
               : link('Claude Console’da kalit yaratish','https://platform.claude.com/'))) +
-        select('Standart model', 'model', models, model) +
+        (provider==='ollama' ? field('Model nomi', 'model', 'masalan llama3.3, qwen2.5', 'text', model)
+          : select('Standart model', 'model', models, model)) +
         action('Modelni saqlash', 'ai-model', 'hidden') +
         action(provider==='openai-codex' ? 'ChatGPT’ga kirish' : provider==='anthropic-subscription' ?
           'Claude hisobiga kirish' : 'Kalitni ulash va sinash','connect-ai') +
@@ -124,7 +137,9 @@
       const openai = voice==='openai', router = voice==='openrouter';
       const platforms = [{id:'gemini',name:'Gemini Live'}, {id:'openai',name:'OpenAI Realtime'}, {id:'openrouter',name:'OpenRouter'}];
       const needsRouter = router || chatVoice==='openrouter';
-      return select('Jonli suhbat xizmati', 'voice', platforms, voice) +
+      return '<label class="setup-check"><input type="checkbox" name="voice-note-replies" ' +
+        (status.voice_note_replies!==false?'checked':'') + '>Ovozli xabarga ovozli javob (Gemini TTS)</label>' +
+        select('Jonli suhbat xizmati', 'voice', platforms, voice) +
         (router ? '<p>OpenRouter modeli har bir gapdan keyin javob beradi. Quyida suhbat, STT va TTS modellarini tanlang.</p>' :
           field('Jonli ovoz API kaliti','key',openai ? 'OpenAI Platform kaliti' : 'Google AI Studio kaliti','password') +
           (openai ? link('OpenAI API kaliti','https://platform.openai.com/api-keys') :
@@ -690,6 +705,16 @@
         await call('telegram-autostart',{enabled:input.checked});
         return 'Telegram ishga tushirish sozlamasi saqlandi.';
       }).finally(()=>{input.checked=status.telegram_autostart!==false;input.disabled=false;});
+      return;
+    }
+    if(event.target.name==='voice-note-replies') {
+      const input=event.target;
+      if(pending) {input.checked=status.voice_note_replies!==false;return;}
+      input.disabled=true;
+      busy(async()=>{
+        await call('voice-note-replies',{enabled:input.checked});
+        return 'Sozlama saqlandi.';
+      }).finally(()=>{input.checked=status.voice_note_replies!==false;input.disabled=false;});
       return;
     }
     if(event.target.name==='stranger-reply') {

@@ -51,7 +51,7 @@ DEFAULTS = {
     "control_port": 18796, "max_call_minutes": 30, "hermes_timeout_seconds": 300,
     "hermes_model": "gpt-6.1-terra", "hermes_provider": "openai-codex", "hermes_bin": "", "hermes_home": "",
     "inbox_enabled": False, "important_keywords": "muhim,shoshilinch,urgent,tezkor",
-    "stranger_ai_reply": True,
+    "stranger_ai_reply": True, "ollama_base_url": "",
     "live_voice_enabled": True,
     "semantic_enabled": True,
     "embedding_model": "intfloat/multilingual-e5-small",
