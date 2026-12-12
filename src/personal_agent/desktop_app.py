@@ -680,6 +680,8 @@ def main():
     if CONFIG.get('desktop_setup_completed'):
         from .hindsight_memory import configuration
         configuration(api._home/'data',create=True)
+    from .desktop_webview_permissions import grant_media_permissions
+    grant_media_permissions()
     ui = Path(__file__).parent / 'desktop/index.html'
     icon = ui.with_name('app.icns' if sys.platform == 'darwin' else 'a01-app.ico')
     window = webview.create_window('uz0', url=str(ui), js_api=api,
@@ -688,8 +690,6 @@ def main():
     api.start_linked_telegram()
     closed = threading.Event()
     if sys.platform == 'win32':
-        from .desktop_webview_permissions import grant_media_permissions
-        grant_media_permissions(window)
         window.events.before_show += lambda: attach_window_identity(window, icon, APP_HOME)
         loaded_once = threading.Event()
 

@@ -170,11 +170,16 @@ def test_save_recording_runs_ffmpeg_and_reports_failure(tmp_path, monkeypatch):
         cg.save_recording(base64.b64encode(b'fake-webm').decode('ascii'))
 
 
-def test_media_permission_only_for_own_pages():
-    from personal_agent.desktop_webview_permissions import own_page
-    assert own_page('http://127.0.0.1:8765/index.html')
-    assert own_page('http://localhost:5000/')
-    assert own_page('file:///C:/app/index.html')
-    assert not own_page('https://www.youtube.com/embed/x')
-    assert not own_page('https://evil.example/cam')
-    assert not own_page('')
+def test_media_permission_flag_is_added_once(monkeypatch):
+    from personal_agent import desktop_webview_permissions as perms
+    monkeypatch.setattr(perms.sys, 'platform', 'win32')
+    env = {perms.ENV: '--disable-gpu'}
+    perms.grant_media_permissions(env)
+    perms.grant_media_permissions(env)
+    parts = env[perms.ENV].split()
+    assert parts[0] == '--disable-gpu' and parts.count(perms.MEDIA_FLAG) == 1
+    assert '--disable-features=ElasticOverscroll' in parts
+    monkeypatch.setattr(perms.sys, 'platform', 'linux')
+    other = {}
+    perms.grant_media_permissions(other)
+    assert other == {}

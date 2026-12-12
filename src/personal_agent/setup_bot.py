@@ -474,6 +474,8 @@ async def handle_business_message(client, token, state, msg, run_task):
         return  # The owner's own message to a customer, not an incoming one to answer.
     if not CONFIG.get('stranger_ai_reply', True):
         return
+    if msg.get('from', {}).get('is_bot') or msg.get('sender_chat'):
+        return  # Bots and channels get no AI reply.
     text = (msg.get('text') or msg.get('caption') or '').strip()
     if not text or len(text) > 4000:
         return

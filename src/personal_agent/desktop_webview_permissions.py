@@ -1,57 +1,49 @@
-"""Grant camera/microphone access inside uz0's own WebView2 window on Windows.
+"""Camera/microphone access for uz0's own WebView2 window on Windows.
 
-Root cause (confirmed 2026-12-08): pywebview's EdgeChromium backend never
-subscribes to CoreWebView2's PermissionRequested event, and uz0's window has
-no browser chrome for WebView2's own permission bar to render into. With
-nobody deciding, getUserMedia() just hangs forever — it never resolves or
-rejects — and the OS-level per-app camera toggle (Windows Settings) is never
-even reached, because WebView2's own internal grant never happens. uz0 only
-ever loads its own local HTML, so auto-granting camera/microphone to this one
-window is safe; the real gate stays the Windows privacy toggle the owner
-already controls.
+pywebview's EdgeChromium backend never answers WebView2's PermissionRequested
+event and the window has no browser chrome for a permission bar, so
+getUserMedia() waited forever. Hooking the event from pywebview's loaded thread
+touched CoreWebView2 off the UI thread and froze the window, so instead the
+WebView2 runtime is started with its own flag that accepts media prompts.
+
+Only uz0's own local page can use it: the third-party iframes in Dunyo are
+created without allow="camera", and Chromium's permissions policy keeps
+cross-origin frames away from the camera and microphone. The Windows privacy
+switches stay the owner's real gate.
 """
-import logging
+import os
 import sys
-from urllib.parse import urlparse
 
-LOG = logging.getLogger(__name__)
-
-
-def own_page(uri):
-    """Only uz0's own local pages get the camera, never embedded third-party sites (TV, maps, cameras)."""
-    parsed = urlparse(str(uri or ''))
-    return parsed.scheme == 'file' or (parsed.scheme in ('http', 'https')
-                                        and parsed.hostname in ('127.0.0.1', 'localhost', '::1'))
+MEDIA_FLAG = '--use-fake-ui-for-media-stream'
+ENV = 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'
 
 
-def grant_media_permissions(window):
+def pywebview_arguments():
+    """The arguments pywebview passes itself; the environment variable takes their place."""
+    parts = ['--disable-features=ElasticOverscroll']
+    try:
+        import webview
+
+        if webview.settings.get('ALLOW_FILE_URLS'):
+            parts.append('--allow-file-access-from-files')
+        if webview.settings.get('REMOTE_DEBUGGING_PORT') is not None:
+            parts.append(f"--remote-debugging-port={webview.settings['REMOTE_DEBUGGING_PORT']}")
+    except Exception:
+        pass
+    return parts
+
+
+def media_arguments(existing=''):
+    parts = (existing or '').split()
+    for part in pywebview_arguments() + [MEDIA_FLAG]:
+        if part not in parts:
+            parts.append(part)
+    return ' '.join(parts)
+
+
+def grant_media_permissions(environ=None):
+    """Must run before the first WebView2 window is created."""
     if sys.platform != 'win32':
         return
-    hooked = False
-
-    def hook():
-        nonlocal hooked
-        if hooked:
-            return
-        try:
-            import clr
-            from webview.platforms.winforms import BrowserView
-            clr.AddReference('Microsoft.Web.WebView2.Core')
-            from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
-            browser = BrowserView.instances.get(window.uid)
-            core = browser.webview.CoreWebView2 if browser is not None else None
-            if core is None:
-                return
-
-            def on_permission_requested(_sender, args):
-                if (args.PermissionKind in (CoreWebView2PermissionKind.Camera,
-                                            CoreWebView2PermissionKind.Microphone)
-                        and own_page(args.Uri)):
-                    args.State = CoreWebView2PermissionState.Allow
-
-            core.PermissionRequested += on_permission_requested
-            hooked = True
-        except Exception:
-            LOG.warning('WebView2 media permission hook failed: could not auto-grant camera/microphone.')
-
-    window.events.loaded += hook
+    environ = os.environ if environ is None else environ
+    environ[ENV] = media_arguments(environ.get(ENV, ''))

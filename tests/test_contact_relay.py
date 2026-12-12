@@ -61,3 +61,17 @@ async def test_failed_ai_reply_still_notifies_owner_without_sending_to_stranger(
         await agent.relay_incoming(make_event())
     agent.send.assert_not_awaited()
     assert agent.notify.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_bots_and_channels_get_no_reply_and_no_notice():
+    agent = make_agent()
+    for sender in (SimpleNamespace(id=5, bot=True, first_name='Promo'),
+                   SimpleNamespace(id=6, broadcast=True, title='Kanal')):
+        event = make_event(text='Tebe dostupno 25 ⭐', sender_id=sender.id, chat_id=sender.id)
+        event.get_sender = AsyncMock(return_value=sender)
+        with patch('personal_agent.telegram_agent.run_task', new_callable=AsyncMock) as run:
+            await agent.relay_incoming(event)
+        run.assert_not_awaited()
+    agent.send.assert_not_awaited()
+    agent.notify.assert_not_awaited()

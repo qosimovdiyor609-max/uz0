@@ -323,6 +323,8 @@ class TelegramAgent:
         async with self.relay_slots:
             if not CONFIG.get('stranger_ai_reply', True):
                 return
+            if await self.automated_sender(event):
+                return
             text = (event.raw_text or '').strip()
             message = event.message
             if getattr(message, 'voice', False) or getattr(message, 'audio', False):
@@ -343,6 +345,17 @@ class TelegramAgent:
                 except Exception as error:
                     LOG.warning('Stranger reply delivery failed: %s', type(error).__name__)
             await self.notify_stranger_contact(event, text)
+
+    async def automated_sender(self, event):
+        """Bots, channels and Telegram's own service account get no AI reply and no owner notice."""
+        if event.sender_id in (777000, 42777):
+            return True
+        try:
+            sender = await event.get_sender()
+        except Exception:
+            return False
+        return bool(sender is None or getattr(sender, 'bot', False) or getattr(sender, 'broadcast', False)
+                    or getattr(sender, 'title', None) or getattr(sender, 'support', False))
 
     async def notify_stranger_contact(self, event, text):
         seen = self.store.data.setdefault('stranger_contacts', {})
