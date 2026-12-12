@@ -40,3 +40,6 @@ control-token
 *.mp3
 *.m4a
 *.mp4
+
+# Expo app layers are source code, not runtime data.
+!mobile/src/modules/*/data/
