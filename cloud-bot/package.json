@@ -1,0 +1,6 @@
+{
+  "name": "uz0-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

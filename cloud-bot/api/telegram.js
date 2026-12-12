@@ -1,0 +1,87 @@
+import { chat } from '../lib/groq.js';
+import { botPrompt, strangerPrompt } from '../lib/persona.js';
+import { tg, webhookSecret } from '../lib/telegram.js';
+import { understand } from '../lib/understand.js';
+
+const TELEGRAM_SERVICE_ID = 777000;
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(200).send('uz0 bot ishlayapti');
+  if (req.headers['x-telegram-bot-api-secret-token'] !== (await webhookSecret())) {
+    return res.status(401).end();
+  }
+  try {
+    const update = req.body || {};
+    if (update.business_message) await onBusinessMessage(update.business_message);
+    else if (update.message) await onMessage(update.message);
+  } catch (error) {
+    console.error('update failed:', error.message);
+  }
+  // Always 200: Telegram would otherwise retry the same update again and again.
+  return res.status(200).json({ ok: true });
+}
+
+const isAutomated = (msg) =>
+  Boolean(msg.from?.is_bot || msg.sender_chat || msg.from?.id === TELEGRAM_SERVICE_ID);
+
+async function onMessage(msg) {
+  if (msg.chat?.type !== 'private' || isAutomated(msg)) return;
+  const chatId = msg.chat.id;
+
+  if (msg.text?.startsWith('/start')) {
+    await tg('sendMessage', {
+      chat_id: chatId,
+      text: 'Salom! Men uz0 — AI yordamchiman. Yozing, ovozli xabar, video yoki rasm yuboring, javob beraman.',
+    });
+    return;
+  }
+
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  const input = await understand(msg);
+  if (!input) return;
+  if (input.tooLarge) {
+    await tg('sendMessage', { chat_id: chatId, text: 'Fayl juda katta (20 MB dan oshmasin).' });
+    return;
+  }
+  const answer = await chat(botPrompt(), input.content, { vision: input.vision });
+  if (!answer) return;
+  const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
+  await tg('sendMessage', {
+    chat_id: chatId,
+    text: (heard + answer).slice(0, 4000),
+    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+    link_preview_options: { is_disabled: true },
+  });
+}
+
+async function onBusinessMessage(msg) {
+  if (isAutomated(msg)) return;
+  const connectionId = msg.business_connection_id;
+  const connection = await tg('getBusinessConnection', { business_connection_id: connectionId });
+  if (!connection.is_enabled) return;
+  // The owner's own messages to customers are not answered.
+  if (msg.from?.id === connection.user?.id) return;
+
+  const chatId = msg.chat.id;
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing', business_connection_id: connectionId }).catch(
+    () => {},
+  );
+  const input = await understand(msg);
+  if (!input || input.tooLarge) return;
+  const answer = await chat(strangerPrompt(), input.content, { vision: input.vision });
+  if (!answer) return;
+  await tg('sendMessage', {
+    chat_id: chatId,
+    text: answer.slice(0, 3500),
+    business_connection_id: connectionId,
+    link_preview_options: { is_disabled: true },
+  });
+
+  if (process.env.NOTIFY_OWNER === '0') return;
+  const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
+  const said = input.transcript || (typeof input.content === 'string' ? input.content : '(rasm)');
+  await tg('sendMessage', {
+    chat_id: connection.user_chat_id,
+    text: `💼 ${name} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
+  }).catch(() => {});
+}

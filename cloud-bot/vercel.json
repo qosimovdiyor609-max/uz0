@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/telegram.js": { "maxDuration": 60 },
+    "api/setup.js": { "maxDuration": 15 }
+  }
+}
