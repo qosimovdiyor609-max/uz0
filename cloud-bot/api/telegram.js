@@ -3,6 +3,8 @@ import { forget, loadHistory, remember } from '../lib/memory.js';
 import { botPrompt, strangerPrompt } from '../lib/persona.js';
 import { tg, tgUpload, webhookSecret } from '../lib/telegram.js';
 import { speak } from '../lib/voice.js';
+import { ACCOUNTS, isConnected, sendFrom } from '../lib/accounts.js';
+import { parseCommand, previewText, readPreview } from '../lib/commands.js';
 import { understand } from '../lib/understand.js';
 
 const TELEGRAM_SERVICE_ID = 777000;
@@ -14,7 +16,8 @@ export default async function handler(req, res) {
   }
   try {
     const update = req.body || {};
-    if (update.business_message) await onBusinessMessage(update.business_message);
+    if (update.callback_query) await onCallback(update.callback_query);
+    else if (update.business_message) await onBusinessMessage(update.business_message);
     else if (update.message) await onMessage(update.message);
   } catch (error) {
     console.error('update failed:', error.message);
@@ -46,6 +49,8 @@ async function onMessage(msg) {
     await tg('sendMessage', { chat_id: chatId, text: 'Fayl juda katta (20 MB dan oshmasin).' });
     return;
   }
+  if (isOwner(msg.from) && typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
+
   const memoryKey = `bot:${chatId}`;
   const history = await loadHistory(memoryKey);
   const answer = await chat(botPrompt(), input.content, { vision: input.vision, history });
@@ -109,3 +114,68 @@ async function onBusinessMessage(msg) {
 
 /** Plain-text form of a message for memory and owner notices (images become a short note). */
 const textOf = (input) => input.summary || (typeof input.content === 'string' ? input.content : '[rasm]');
+
+/** Only the owner may make the bot write from his accounts. */
+function isOwner(user) {
+  if (!user) return false;
+  if (process.env.OWNER_ID) return String(user.id) === process.env.OWNER_ID;
+  const username = (process.env.OWNER_USERNAME || 'Diyorbek_qsv').toLowerCase();
+  return (user.username || '').toLowerCase() === username;
+}
+
+/** Returns true when the message was a command (handled here, no chat reply). */
+async function handleCommand(chatId, text) {
+  const command = await parseCommand(text);
+  if (command.action === 'none') return false;
+  if (command.action === 'call') {
+    await tg('sendMessage', {
+      chat_id: chatId,
+      text: `📞 ${command.to} ga qo‘ng‘iroqni faqat kompyuterdagi uz0 qila oladi (u yoqiq bo‘lishi kerak). ` +
+        'Kompyuterdagi uz0 chatiga shu buyruqni yozing.',
+    });
+    return true;
+  }
+  if (!command.text) {
+    await tg('sendMessage', { chat_id: chatId, text: `${command.to} ga nima deb yozay? Masalan: "${command.to} ga yoz: Salom"` });
+    return true;
+  }
+  const choices = command.account ? [command.account] : Object.keys(ACCOUNTS);
+  const buttons = choices.map((account) => ({
+    text: `${isConnected(account) ? '✅' : '⚠️'} ${ACCOUNTS[account].label} dan`,
+    callback_data: `send:${account}`,
+  }));
+  await tg('sendMessage', {
+    chat_id: chatId,
+    text: previewText(command.to, command.text),
+    reply_markup: { inline_keyboard: [buttons, [{ text: '❌ Bekor', callback_data: 'cancel' }]] },
+  });
+  return true;
+}
+
+async function onCallback(query) {
+  const answer = (text) => tg('answerCallbackQuery', { callback_query_id: query.id, text }).catch(() => {});
+  const message = query.message;
+  if (!isOwner(query.from) || !message) return answer('Ruxsat yo‘q');
+  const edit = (text) =>
+    tg('editMessageText', { chat_id: message.chat.id, message_id: message.message_id, text }).catch(() => {});
+
+  if (query.data === 'cancel') {
+    await edit(`${message.text}\n\n❌ Bekor qilindi`);
+    return answer('Bekor qilindi');
+  }
+  const account = query.data?.startsWith('send:') ? query.data.slice(5) : null;
+  const preview = readPreview(message);
+  if (!account || !ACCOUNTS[account] || !preview) return answer('Eskirgan tugma');
+  if (!isConnected(account)) {
+    return answer(`${ACCOUNTS[account].label} hali ulanmagan — akkaunt.cmd ni ishga tushiring`);
+  }
+  try {
+    await sendFrom(account, preview.to, preview.text);
+    await edit(`${message.text}\n\n✅ ${ACCOUNTS[account].label} dan yuborildi`);
+    return answer('Yuborildi');
+  } catch (error) {
+    console.error('send failed:', error.message);
+    await edit(`${message.text}\n\n⚠️ Yuborilmadi: ${error.message.slice(0, 200)}`);
+    return answer('Yuborilmadi');
+  }
+}

@@ -1,0 +1,42 @@
+// Turns the owner's natural-language request ("@ali ga yoz: ertaga kel") into a send command.
+import { chatJson } from './groq.js';
+
+const PARSER_PROMPT =
+  'Sen buyruq tahlilchisisan. Foydalanuvchi (bot egasi) kimgadir Telegramda xabar yozdirmoqchimi, aniqla. ' +
+  'Faqat JSON qaytar: {"action":"send"|"call"|"none","to":"@username yoki null","text":"yuboriladigan matn yoki null",' +
+  '"account":"geminiad"|"diyorbek"|null}. ' +
+  'action=send: "@x ga yoz/yubor/ayt ..." kabi. action=call: "@x ga qo‘ng‘iroq qil / telefon qil". Boshqa hamma narsa: none. ' +
+  'text — qabul qiluvchiga yuboriladigan tayyor xabar: egasi "ayt" desa, uni uchinchi shaxsdan emas, to‘g‘ridan-to‘g‘ri ' +
+  'murojaat qilib yoz (masalan "aliga ayt ertaga kelsin" -> "Ertaga keling"). ' +
+  'account: matnda "geminiad"/"gemini" dan desa geminiad, "diyorbek"/"o‘zimdan"/"mening akkauntimdan" desa diyorbek, aytilmasa null.';
+
+export async function parseCommand(text) {
+  if (!/@[A-Za-z][\w]{3,}/.test(text)) return { action: 'none' };
+  try {
+    const parsed = await chatJson(PARSER_PROMPT, text);
+    if (!['send', 'call'].includes(parsed.action)) return { action: 'none' };
+    const to = /^@[A-Za-z][\w]{3,31}$/.test(parsed.to || '') ? parsed.to : (text.match(/@[A-Za-z][\w]{3,31}/) || [])[0];
+    if (!to) return { action: 'none' };
+    const account = ['geminiad', 'diyorbek'].includes(parsed.account) ? parsed.account : null;
+    return { action: parsed.action, to, text: (parsed.text || '').trim().slice(0, 3500), account };
+  } catch (error) {
+    console.error('parse failed:', error.message);
+    return { action: 'none' };
+  }
+}
+
+/** The confirmation message doubles as storage: the callback re-reads recipient and text from it. */
+export const PREVIEW_HEAD = '📨 Kimga: ';
+export const PREVIEW_BODY = '\n💬 Matn:\n';
+
+export const previewText = (to, text) => `${PREVIEW_HEAD}${to}${PREVIEW_BODY}${text}`;
+
+export function readPreview(message) {
+  const value = message?.text || '';
+  if (!value.startsWith(PREVIEW_HEAD)) return null;
+  const split = value.indexOf(PREVIEW_BODY);
+  if (split < 0) return null;
+  const to = value.slice(PREVIEW_HEAD.length, split).trim();
+  const text = value.slice(split + PREVIEW_BODY.length).trim();
+  return /^@[A-Za-z][\w]{3,31}$/.test(to) && text ? { to, text } : null;
+}

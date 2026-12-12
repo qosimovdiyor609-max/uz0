@@ -35,7 +35,20 @@ export async function chat(system, userContent, { vision = false, history = [] }
   throw new Error(`groq chat failed: ${lastError}`);
 }
 
-async function complete(model, system, userContent, history) {
+/** Single JSON-object answer (command parsing). */
+export async function chatJson(system, userText) {
+  for (const model of working.chat ? [working.chat] : CHAT_MODELS) {
+    const result = await complete(model, system, userText, [], { response_format: { type: 'json_object' } });
+    if (result.ok) {
+      working.chat = model;
+      return JSON.parse(result.text);
+    }
+    if (![400, 403, 404].includes(result.status)) throw new Error(`json ${result.status}: ${result.error}`);
+  }
+  throw new Error('no model for json');
+}
+
+async function complete(model, system, userContent, history, extra = {}) {
   const reasoning = model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {};
   const response = await fetch(`${BASE}/chat/completions`, {
     method: 'POST',
@@ -45,6 +58,7 @@ async function complete(model, system, userContent, history) {
       temperature: 0.6,
       max_tokens: 1500,
       ...reasoning,
+      ...extra,
       messages: [
         { role: 'system', content: system },
         ...history,

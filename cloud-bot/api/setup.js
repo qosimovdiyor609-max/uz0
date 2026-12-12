@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     await tg('setWebhook', {
       url,
       secret_token: await webhookSecret(),
-      allowed_updates: ['message', 'business_connection', 'business_message'],
+      allowed_updates: ['message', 'callback_query', 'business_connection', 'business_message'],
       max_connections: 20,
     });
     const me = await tg('getMe');
@@ -23,6 +23,7 @@ export default async function handler(req, res) {
       webhook: info.url,
       pending: info.pending_update_count,
       groq_key: Boolean(process.env.GROQ_API_KEY),
+      accounts: { geminiad: Boolean(process.env.GEMINIAD_SESSION), diyorbek: Boolean(process.env.DIYORBEK_SESSION) },
     });
   } catch (error) {
     res.status(500).json({ ok: false, error: error.message });
