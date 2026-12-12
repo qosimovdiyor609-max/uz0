@@ -10,7 +10,8 @@ from personal_agent.voice_service import CallBridge, Service, live_config
 def test_contact_prompt_does_not_expose_owner_tools():
     config = live_config(False)
     assert [f.name for f in config.tools[0].function_declarations] == ['relay_to_owner', 'end_call']
-    assert 'Men Ownerning shaxsiy AI yordamchisiman' in config.system_instruction
+    assert 'shaxsiy AI yordamchisiman' in config.system_instruction
+    assert 'Ownerning' not in config.system_instruction  # never the placeholder name
     assert 'not the owner' in config.system_instruction
     assert 'hermes_task' in [f.name for f in live_config(True).tools[0].function_declarations]
 

@@ -44,7 +44,7 @@ if (!apiId || !/^[0-9a-f]{32}$/i.test(apiHash)) throw new Error('API ID yoki has
 const client = new TelegramClient(new StringSession(''), apiId, apiHash, { connectionRetries: 3, deviceModel: 'uz0 cloud' });
 client.setLogLevel('error');
 await client.start({
-  phoneNumber: async () => normalizePhone(await ask('Telefon raqam (masalan +998901234567): ')),
+  phoneNumber: async () => normalizePhone(await ask('Telefon raqam (+998 bilan, to‘liq): ')),
   phoneCode: () => ask('Telegramga kelgan kod: '),
   password: () => ask('2 bosqichli parol (bo‘lmasa Enter): '),
   onError: async (error) => {
