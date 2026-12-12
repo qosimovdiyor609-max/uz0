@@ -32,6 +32,7 @@ export async function understand(msg) {
     if (!file) return { tooLarge: true };
     return {
       vision: true,
+      summary: `[rasm yubordi]${caption ? ` ${caption}` : ''}`,
       content: [
         { type: 'text', text: caption || 'Bu rasmda nima bor? Qisqa tushuntir.' },
         { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${file.bytes.toString('base64')}` } },

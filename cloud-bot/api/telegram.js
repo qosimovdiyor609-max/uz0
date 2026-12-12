@@ -1,4 +1,5 @@
 import { chat } from '../lib/groq.js';
+import { forget, loadHistory, remember } from '../lib/memory.js';
 import { botPrompt, strangerPrompt } from '../lib/persona.js';
 import { tg, webhookSecret } from '../lib/telegram.js';
 import { understand } from '../lib/understand.js';
@@ -28,7 +29,8 @@ async function onMessage(msg) {
   if (msg.chat?.type !== 'private' || isAutomated(msg)) return;
   const chatId = msg.chat.id;
 
-  if (msg.text?.startsWith('/start')) {
+  if (msg.text?.startsWith('/start') || msg.text?.startsWith('/yangi')) {
+    await forget(`bot:${chatId}`);
     await tg('sendMessage', {
       chat_id: chatId,
       text: 'Salom! Men uz0 — AI yordamchiman. Yozing, ovozli xabar, video yoki rasm yuboring, javob beraman.',
@@ -43,8 +45,11 @@ async function onMessage(msg) {
     await tg('sendMessage', { chat_id: chatId, text: 'Fayl juda katta (20 MB dan oshmasin).' });
     return;
   }
-  const answer = await chat(botPrompt(), input.content, { vision: input.vision });
+  const memoryKey = `bot:${chatId}`;
+  const history = await loadHistory(memoryKey);
+  const answer = await chat(botPrompt(), input.content, { vision: input.vision, history });
   if (!answer) return;
+  await remember(memoryKey, history, textOf(input), answer);
   const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
   await tg('sendMessage', {
     chat_id: chatId,
@@ -68,8 +73,11 @@ async function onBusinessMessage(msg) {
   );
   const input = await understand(msg);
   if (!input || input.tooLarge) return;
-  const answer = await chat(strangerPrompt(), input.content, { vision: input.vision });
+  const memoryKey = `biz:${connectionId}:${chatId}`;
+  const history = await loadHistory(memoryKey);
+  const answer = await chat(strangerPrompt(), input.content, { vision: input.vision, history });
   if (!answer) return;
+  await remember(memoryKey, history, textOf(input), answer);
   await tg('sendMessage', {
     chat_id: chatId,
     text: answer.slice(0, 3500),
@@ -79,9 +87,12 @@ async function onBusinessMessage(msg) {
 
   if (process.env.NOTIFY_OWNER === '0') return;
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
-  const said = input.transcript || (typeof input.content === 'string' ? input.content : '(rasm)');
+  const said = textOf(input);
   await tg('sendMessage', {
     chat_id: connection.user_chat_id,
     text: `💼 ${name} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
   }).catch(() => {});
 }
+
+/** Plain-text form of a message for memory and owner notices (images become a short note). */
+const textOf = (input) => input.summary || (typeof input.content === 'string' ? input.content : '[rasm]');

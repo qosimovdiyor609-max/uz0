@@ -15,12 +15,12 @@ const apiKey = () => {
 
 const RATE_LIMITED = 'Hozir juda ko‘p so‘rov bo‘ldi, birozdan keyin yozing.';
 
-export async function chat(system, userContent, { vision = false } = {}) {
+export async function chat(system, userContent, { vision = false, history = [] } = {}) {
   const kind = vision ? 'vision' : 'chat';
   const candidates = working[kind] ? [working[kind]] : vision ? VISION_MODELS : CHAT_MODELS;
   let lastError = 'no model';
   for (const model of candidates) {
-    const result = await complete(model, system, userContent);
+    const result = await complete(model, system, userContent, history);
     if (result.status === 429) return RATE_LIMITED;
     if (result.ok) {
       working[kind] = model;
@@ -35,7 +35,7 @@ export async function chat(system, userContent, { vision = false } = {}) {
   throw new Error(`groq chat failed: ${lastError}`);
 }
 
-async function complete(model, system, userContent) {
+async function complete(model, system, userContent, history) {
   const reasoning = model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {};
   const response = await fetch(`${BASE}/chat/completions`, {
     method: 'POST',
@@ -47,6 +47,7 @@ async function complete(model, system, userContent) {
       ...reasoning,
       messages: [
         { role: 'system', content: system },
+        ...history,
         { role: 'user', content: userContent },
       ],
     }),
