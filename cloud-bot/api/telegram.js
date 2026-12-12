@@ -1,7 +1,8 @@
 import { chat } from '../lib/groq.js';
 import { forget, loadHistory, remember } from '../lib/memory.js';
 import { botPrompt, strangerPrompt } from '../lib/persona.js';
-import { tg, webhookSecret } from '../lib/telegram.js';
+import { tg, tgUpload, webhookSecret } from '../lib/telegram.js';
+import { speak } from '../lib/voice.js';
 import { understand } from '../lib/understand.js';
 
 const TELEGRAM_SERVICE_ID = 777000;
@@ -57,6 +58,17 @@ async function onMessage(msg) {
     reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
     link_preview_options: { is_disabled: true },
   });
+  if (input.transcript) await sendVoice({ chat_id: chatId }, answer);
+}
+
+/** Voice messages get a voice answer too (best-effort; the text reply is already sent). */
+async function sendVoice(target, text) {
+  await tg('sendChatAction', { ...target, action: 'record_voice' }).catch(() => {});
+  const audio = await speak(text);
+  if (!audio) return;
+  await tgUpload('sendVoice', target, 'voice', audio, 'uz0.mp3', 'audio/mpeg').catch((error) =>
+    console.error('sendVoice failed:', error.message),
+  );
 }
 
 async function onBusinessMessage(msg) {
@@ -84,6 +96,7 @@ async function onBusinessMessage(msg) {
     business_connection_id: connectionId,
     link_preview_options: { is_disabled: true },
   });
+  if (input.transcript) await sendVoice({ chat_id: chatId, business_connection_id: connectionId }, answer);
 
   if (process.env.NOTIFY_OWNER === '0') return;
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';

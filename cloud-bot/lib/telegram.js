@@ -18,6 +18,19 @@ export async function tg(method, params = {}) {
   return data.result;
 }
 
+/** Uploads a file (e.g. sendVoice) with multipart form data. */
+export async function tgUpload(method, fields, field, bytes, filename, type) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  }
+  form.append(field, new Blob([bytes], { type }), filename);
+  const response = await fetch(`${API}/bot${botToken()}/${method}`, { method: 'POST', body: form });
+  const data = await response.json().catch(() => ({}));
+  if (!data.ok) throw new Error(`${method}: ${data.description || response.status}`);
+  return data.result;
+}
+
 /** Downloads a Telegram file; returns null when it is missing or larger than maxBytes. */
 export async function downloadFile(fileId, maxBytes) {
   const file = await tg('getFile', { file_id: fileId });

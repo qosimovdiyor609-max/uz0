@@ -61,6 +61,11 @@ async function complete(model, system, userContent, history) {
 export async function transcribe(bytes, filename) {
   const form = new FormData();
   form.append('model', STT_MODEL);
+  // Whisper often mistakes short Uzbek clips for Turkish or Kazakh; pin the language
+  // (STT_LANGUAGE=auto turns detection back on) and prime it with Uzbek text.
+  const language = process.env.STT_LANGUAGE || 'uz';
+  if (language !== 'auto') form.append('language', language);
+  form.append('prompt', 'Assalomu alaykum. Qalaysiz? Bugun nima qilamiz? Rahmat, xayr.');
   form.append('file', new Blob([bytes]), filename);
   const response = await fetch(`${BASE}/audio/transcriptions`, {
     method: 'POST',
