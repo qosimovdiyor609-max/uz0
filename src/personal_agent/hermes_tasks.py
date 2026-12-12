@@ -12,7 +12,7 @@ from contextlib import closing
 
 from .database import connect
 from .knowledge import Knowledge, timestamp, scrub
-from .voice_common import (BOT_CALL_GUIDANCE, CONFIG, CONFIG_PATH, HERMES_HOME, ROOT, STATE, bot_only,
+from .voice_common import (BOT_CALL_GUIDANCE, CONFIG, owner_display, CONFIG_PATH, HERMES_HOME, ROOT, STATE, bot_only,
                            configured_secret, find_hermes, hermes_environment)
 from .personalization import context as personal_context
 
@@ -42,8 +42,8 @@ def knowledge():
 
 
 def record_profile():
-    text=(f"The verified owner of this instance is {CONFIG['owner_name']}. "
-          f"{CONFIG['owner_name']}'s main Telegram username is @{CONFIG['owner_username']}. "
+    text=(f"The verified owner of this instance is {owner_display()}. "
+          f"{owner_display()}'s main Telegram username is @{CONFIG['owner_username']}. "
           f"The dedicated AI assistant account is @{CONFIG['agent_username']}. "
           f"The configured timezone is {CONFIG['timezone']}.")
     return knowledge().add_text('Verified instance profile',text,uri='instance:profile',kind='file',trust='owner')
@@ -156,7 +156,7 @@ async def _run_task(task,session_key,*,learn,source_trust,project=None,delegatio
         kb=knowledge()
         recall=await asyncio.to_thread(kb.context,task)
         source=await asyncio.to_thread(kb.add_text,'Task input',task,kind='conversation',trust=source_trust)
-        prompt=(f"You are {CONFIG['owner_name']}'s personal Hermes agent. Respond in {CONFIG['language']}. "
+        prompt=(f"You are {owner_display()}'s personal Hermes agent. Respond in {CONFIG['language']}. "
             f"{personal_context()} "
             f"The owner is @{CONFIG['owner_username']}; the dedicated account is @{CONFIG['agent_username']}. "
             + ("When communicating with the owner, follow this style preference: " + CONFIG['owner_style'] + " "

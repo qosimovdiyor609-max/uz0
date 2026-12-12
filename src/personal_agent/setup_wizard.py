@@ -343,8 +343,11 @@ class SetupWizard:
                 if me.bot or getattr(owner,'bot',False) or (owner.id != me.id and not getattr(owner,'first_name',None)):
                     raise ValueError('Egasi sifatida inson akkauntini tanlang.')
                 private_json(STATE/'telegram.json',self.pending_credentials)
-                save_config({'agent_id':me.id,'agent_username':me.username or '',
-                             'owner_id':owner.id,'owner_username':owner.username or username.lstrip('@')})
+                values={'agent_id':me.id,'agent_username':me.username or '',
+                        'owner_id':owner.id,'owner_username':owner.username or username.lstrip('@')}
+                if CONFIG.get('owner_name') in (None,'','Owner') and getattr(owner,'first_name',None):
+                    values['owner_name']=owner.first_name.strip()[:80]  # Prompts say this name, not "Owner".
+                save_config(values)
                 from .services import clear_telegram_startup_issue
                 clear_telegram_startup_issue(STATE)
             except ValueError:raise

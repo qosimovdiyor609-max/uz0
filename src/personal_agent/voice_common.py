@@ -113,6 +113,17 @@ def bot_only():
 HERMES = find_hermes()
 
 
+def owner_display():
+    """Owner's name for prompts; never the placeholder "Owner" that new installs start with."""
+    name = (CONFIG.get("owner_name") or "").strip()
+    if name and name != "Owner":
+        return name
+    username = (CONFIG.get("owner_username") or "").lstrip("@")
+    # "Diyorbek_Qsv" reads as a name once the handle suffix is dropped.
+    first = re.split(r"[_.\d]", username)[0] if username else ""
+    return first.capitalize() if len(first) >= 2 else (username or "egam")
+
+
 def save_config(values):
     from filelock import FileLock
     import tempfile
