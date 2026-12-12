@@ -65,6 +65,10 @@ if __name__ == 'package_probe':
             window.evaluate_js("document.querySelector('#setup-close').click(); true")
             window.evaluate_js("document.querySelector('a[href=\\\"#agent\\\"]').click(); true")
             assert window.evaluate_js("Boolean(window.voiceAvatar && document.querySelector('#voice-avatar').width > 0)")
+            for attempt in range(100):
+                if window.evaluate_js("document.querySelector('#voice-avatar').toDataURL().length > 10000"):
+                    break
+                time.sleep(.1)
             assert window.evaluate_js("document.querySelector('#voice-avatar').toDataURL().length > 10000")
             window.evaluate_js("document.querySelector('#live-toggle').click(); true")
             for attempt in range(100):
