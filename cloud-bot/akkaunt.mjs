@@ -18,6 +18,20 @@ function setSecret(name, value) {
   if (result.status !== 0) throw new Error(`${name} saqlanmadi`);
 }
 
+process.on('unhandledRejection', (error) => fail(error));
+function fail(error) {
+  console.log(`\n❌ Xato: ${error?.message || error}`);
+  console.log('Oynani yopmang — shu yozuvni skrinshot qilib Claude\'ga yuboring.');
+  rl.close();
+  process.exitCode = 1;
+}
+
+const normalizePhone = (raw) => {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 9) return `+998${digits}`;
+  return `+${digits}`;
+};
+
 console.log('\n=== uz0: Telegram akkauntini bulutga ulash ===\n');
 const choice = await ask('Qaysi akkaunt? 1 = @GeminiAd, 2 = @Diyorbek_qsv : ');
 const envName = choice === '2' ? 'DIYORBEK_SESSION' : 'GEMINIAD_SESSION';
@@ -30,10 +44,13 @@ if (!apiId || !/^[0-9a-f]{32}$/i.test(apiHash)) throw new Error('API ID yoki has
 const client = new TelegramClient(new StringSession(''), apiId, apiHash, { connectionRetries: 3, deviceModel: 'uz0 cloud' });
 client.setLogLevel('error');
 await client.start({
-  phoneNumber: () => ask('Telefon raqam (+998...): '),
+  phoneNumber: async () => normalizePhone(await ask('Telefon raqam (masalan +998901234567): ')),
   phoneCode: () => ask('Telegramga kelgan kod: '),
   password: () => ask('2 bosqichli parol (bo‘lmasa Enter): '),
-  onError: (error) => console.log('Xato:', error.message),
+  onError: async (error) => {
+    console.log('Xato:', error.message);
+    return /PHONE_CODE_EXPIRED|AUTH_RESTART|FLOOD/.test(error.message); // stop on fatal errors
+  },
 });
 const me = await client.getMe();
 const session = client.session.save();
