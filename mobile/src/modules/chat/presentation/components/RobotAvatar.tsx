@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
-import { ROBOT_IMAGE_URI } from '../../../../shared/assets/robotImage';
+import { ROBOT_IMAGE } from '../../../../shared/assets/robotImage';
 import { colors } from '../../../../shared/theme/theme';
 
 type Mood = 'idle' | 'thinking' | 'talking';
@@ -32,7 +32,7 @@ export function RobotAvatar({ size = 120, mood }: Props) {
       <Animated.View
         style={[styles.glow, { borderRadius: size, opacity: glowOpacity, transform: [{ scale: 1.08 }] }]}
       />
-      <Image source={{ uri: ROBOT_IMAGE_URI }} style={{ width: size, height: size, borderRadius: size * 0.22 }} />
+      <Image source={ROBOT_IMAGE} style={{ width: size, height: size, borderRadius: size * 0.22 }} />
       {EYES.map((eye, index) => (
         <View
           key={index}
