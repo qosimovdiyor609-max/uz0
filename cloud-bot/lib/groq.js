@@ -1,8 +1,11 @@
 // Groq (free tier) for chat, image understanding and speech-to-text.
 const BASE = 'https://api.groq.com/openai/v1';
-const CHAT_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
-const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct';
 const STT_MODEL = 'whisper-large-v3-turbo';
+
+// Groq retires models often; try each until one answers and remember it per instance.
+const CHAT_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(Boolean);
+const VISION_MODELS = [process.env.GROQ_VISION_MODEL, 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3.8-27b', 'meta-models/muse-spark-open'].filter(Boolean);
+const working = { chat: null, vision: null };
 
 const apiKey = () => {
   const key = process.env.GROQ_API_KEY;
@@ -10,24 +13,48 @@ const apiKey = () => {
   return key;
 };
 
+const RATE_LIMITED = 'Hozir juda ko‘p so‘rov bo‘ldi, birozdan keyin yozing.';
+
 export async function chat(system, userContent, { vision = false } = {}) {
+  const kind = vision ? 'vision' : 'chat';
+  const candidates = working[kind] ? [working[kind]] : vision ? VISION_MODELS : CHAT_MODELS;
+  let lastError = 'no model';
+  for (const model of candidates) {
+    const result = await complete(model, system, userContent);
+    if (result.status === 429) return RATE_LIMITED;
+    if (result.ok) {
+      working[kind] = model;
+      return result.text;
+    }
+    lastError = `${model} ${result.status}: ${result.error}`;
+    // Only an unknown/unavailable model or rejected input is worth trying the next model for.
+    if (![400, 403, 404].includes(result.status)) break;
+  }
+  working[kind] = null;
+  if (vision) return 'Kechirasiz, hozir rasmni o‘qiy olmadim. Rasmda nima borligini yozib bering.';
+  throw new Error(`groq chat failed: ${lastError}`);
+}
+
+async function complete(model, system, userContent) {
+  const reasoning = model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {};
   const response = await fetch(`${BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
     body: JSON.stringify({
-      model: vision ? VISION_MODEL : CHAT_MODEL,
+      model,
       temperature: 0.6,
-      max_tokens: 900,
+      max_tokens: 1500,
+      ...reasoning,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: userContent },
       ],
     }),
   });
-  if (response.status === 429) return 'Hozir juda ko‘p so‘rov bo‘ldi, birozdan keyin yozing.';
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`groq chat ${response.status}: ${data.error?.message || ''}`);
-  return (data.choices?.[0]?.message?.content || '').trim();
+  if (!response.ok) return { ok: false, status: response.status, error: data.error?.message || '' };
+  const text = (data.choices?.[0]?.message?.content || '').trim();
+  return text ? { ok: true, text } : { ok: false, status: 502, error: 'empty answer' };
 }
 
 export async function transcribe(bytes, filename) {
