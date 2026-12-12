@@ -9,7 +9,7 @@ if ($LASTEXITCODE -ne 0) { throw "Vercel loyihasiga ulanib bo'lmadi" }
 function Set-Secret($name, $prompt) {
     $value = Read-Host $prompt
     if ([string]::IsNullOrWhiteSpace($value)) { Write-Host "  $name o'zgartirilmadi." ; return }
-    npx --yes vercel env rm $name production --yes 2>$null | Out-Null
+    cmd /c "npx --yes vercel env rm $name production --yes >nul 2>&1"
     $value.Trim() | npx --yes vercel env add $name production
     if ($LASTEXITCODE -ne 0) { throw "$name saqlanmadi" }
 }
