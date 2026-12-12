@@ -83,6 +83,8 @@ async function onBusinessMessage(msg) {
   if (!connection.is_enabled) return;
   // The owner's own messages to customers are not answered.
   if (msg.from?.id === connection.user?.id) return;
+  // Never answer the owner's other accounts: two assistants would reply to each other forever.
+  if (isOwnAccount(msg.from)) return;
 
   const chatId = msg.chat.id;
   await tg('sendChatAction', { chat_id: chatId, action: 'typing', business_connection_id: connectionId }).catch(
@@ -178,4 +180,13 @@ async function onCallback(query) {
     await edit(`${message.text}\n\n⚠️ Yuborilmadi: ${error.message.slice(0, 200)}`);
     return answer('Yuborilmadi');
   }
+}
+
+/** Owner's accounts (main + helper). OWN_ACCOUNTS env: comma-separated usernames. */
+function isOwnAccount(user) {
+  const own = (process.env.OWN_ACCOUNTS || 'Diyorbek_qsv,GeminiAd')
+    .split(',')
+    .map((name) => name.trim().replace(/^@/, '').toLowerCase())
+    .filter(Boolean);
+  return isOwner(user) || own.includes((user?.username || '').toLowerCase());
 }
