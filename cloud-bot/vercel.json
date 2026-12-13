@@ -1,6 +1,19 @@
 {
   "functions": {
-    "api/telegram.js": { "maxDuration": 60 },
-    "api/setup.js": { "maxDuration": 15 }
-  }
+    "api/telegram.js": {
+      "maxDuration": 60
+    },
+    "api/setup.js": {
+      "maxDuration": 15
+    },
+    "api/daily.js": {
+      "maxDuration": 30
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/daily",
+      "schedule": "0 2 * * *"
+    }
+  ]
 }

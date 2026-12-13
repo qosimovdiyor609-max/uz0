@@ -6,6 +6,9 @@ import { speak } from '../lib/voice.js';
 import { ACCOUNTS, isConnected, sendFrom } from '../lib/accounts.js';
 import { parseCommand, previewText, readPreview } from '../lib/commands.js';
 import { lookupUser } from '../lib/lookup.js';
+import { liveFacts } from '../lib/info.js';
+import { makeImage, wantsImage } from '../lib/images.js';
+import { handleNotes } from '../lib/notes.js';
 import { understand } from '../lib/understand.js';
 
 const TELEGRAM_SERVICE_ID = 777000;
@@ -60,9 +63,26 @@ async function onMessage(msg) {
     if (typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
   }
 
+  if (typeof input.content === 'string') {
+    const noteReply = await handleNotes(chatId, input.content.trim()).catch((e) => `Eslatmada xato: ${e.message}`);
+    if (noteReply) {
+      await tg('sendMessage', { chat_id: chatId, text: noteReply });
+      return;
+    }
+    if (wantsImage(input.content)) {
+      await tg('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => {});
+      const image = await makeImage(input.content).catch((e) => ({ error: `Rasm yasalmadi: ${e.message}` }));
+      if (image.error) await tg('sendMessage', { chat_id: chatId, text: image.error });
+      else await tgUpload('sendPhoto', { chat_id: chatId, caption: '🎨 uz0' }, 'photo', image.bytes, 'uz0.jpg', image.type);
+      return;
+    }
+  }
+
   const memoryKey = `bot:${chatId}`;
   const history = await loadHistory(memoryKey);
-  const answer = await chat(botPrompt(), input.content, { vision: input.vision, history });
+  const facts = typeof input.content === 'string' ? await liveFacts(input.content) : '';
+  const system = facts ? `${botPrompt()}\n\nAniq ma’lumot (shundan foydalan, raqamlarni o‘zgartirma):\n${facts}` : botPrompt();
+  const answer = await chat(system, input.content, { vision: input.vision, history });
   if (!answer) return;
   await remember(memoryKey, history, textOf(input), answer);
   const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
@@ -117,11 +137,13 @@ async function onBusinessMessage(msg) {
   if (process.env.NOTIFY_OWNER === '0') return;
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
   const said0 = textOf(input).toLowerCase();
+  // Bot API ids grow over time: very high ids are brand-new accounts, a common sign of scammers.
+  const fresh = Number(msg.from?.id) > 7_500_000_000 ? '⚠️ Juda yangi akkaunt (2025+) — ehtiyot bo‘ling!\n' : '';
   const summons = /chaqir|qo['‘’`]?ng['‘’`]?iroq|telefon qil|позвон|звонок|call/.test(said0);
   const said = textOf(input);
   await tg('sendMessage', {
     chat_id: connection.user_chat_id,
-    text: `${summons ? '🔔 Sizni chaqiryapti!\n' : ''}💼 ${name}${msg.from?.username ? ` (@${msg.from.username})` : ''} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
+    text: `${summons ? '🔔 Sizni chaqiryapti!\n' : ''}${fresh}💼 ${name}${msg.from?.username ? ` (@${msg.from.username})` : ''} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
   }).catch(() => {});
 }
 
