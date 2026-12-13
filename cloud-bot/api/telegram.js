@@ -2,13 +2,22 @@ import { chat } from '../lib/groq.js';
 import { forget, loadHistory, remember } from '../lib/memory.js';
 import { botPrompt, strangerPrompt } from '../lib/persona.js';
 import { sendFormatted, tg, tgUpload, webhookSecret } from '../lib/telegram.js';
-import { speak } from '../lib/voice.js';
-import { ACCOUNTS, isConnected, sendFrom } from '../lib/accounts.js';
 import { parseCommand, previewText, readPreview } from '../lib/commands.js';
-import { lookupUser } from '../lib/lookup.js';
 import { liveFacts } from '../lib/info.js';
-import { makeImage, wantsImage } from '../lib/images.js';
+import { wantsImage } from '../lib/images.js';
 import { handleNotes } from '../lib/notes.js';
+
+// GramJS and the TTS client are heavy; load them only for the few updates that need them,
+// so ordinary messages start (and answer) fast.
+const ACCOUNTS = {
+  geminiad: { env: 'GEMINIAD_SESSION', label: '@GeminiAd' },
+  diyorbek: { env: 'DIYORBEK_SESSION', label: '@Diyorbek_qsv' },
+};
+const isConnected = (account) => Boolean(process.env[ACCOUNTS[account]?.env]);
+const sendFrom = async (...args) => (await import('../lib/accounts.js')).sendFrom(...args);
+const lookupUser = async (target) => (await import('../lib/lookup.js')).lookupUser(target);
+const speak = async (text) => (await import('../lib/voice.js')).speak(text);
+const makeImage = async (request) => (await import('../lib/images.js')).makeImage(request);
 import { understand } from '../lib/understand.js';
 
 const TELEGRAM_SERVICE_ID = 777000;
@@ -18,6 +27,7 @@ export default async function handler(req, res) {
   if (req.headers['x-telegram-bot-api-secret-token'] !== (await webhookSecret())) {
     return res.status(401).end();
   }
+  const started = Date.now();
   try {
     const update = req.body || {};
     if (update.callback_query) await onCallback(update.callback_query);
@@ -26,6 +36,7 @@ export default async function handler(req, res) {
   } catch (error) {
     console.error('update failed:', error.message);
   }
+  console.log(`update handled in ${Date.now() - started} ms`);
   // Always 200: Telegram would otherwise retry the same update again and again.
   return res.status(200).json({ ok: true });
 }

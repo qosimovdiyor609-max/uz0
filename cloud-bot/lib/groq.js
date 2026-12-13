@@ -18,12 +18,14 @@ const RATE_LIMITED = 'Hozir juda ko‘p so‘rov bo‘ldi, birozdan keyin yozing
 export async function chat(system, userContent, { vision = false, history = [] } = {}) {
   const kind = vision ? 'vision' : 'chat';
   const candidates = working[kind] ? [working[kind]] : vision ? VISION_MODELS : CHAT_MODELS;
+  const started = Date.now();
   let lastError = 'no model';
   for (const model of candidates) {
     const result = await complete(model, system, userContent, history);
     if (result.status === 429) return RATE_LIMITED;
     if (result.ok) {
       working[kind] = model;
+      console.log(`groq ${model} ${Date.now() - started} ms`);
       return result.text;
     }
     lastError = `${model} ${result.status}: ${result.error}`;
