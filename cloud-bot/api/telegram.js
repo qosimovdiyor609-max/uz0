@@ -107,10 +107,12 @@ async function onBusinessMessage(msg) {
 
   if (process.env.NOTIFY_OWNER === '0') return;
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
+  const said0 = textOf(input).toLowerCase();
+  const summons = /chaqir|qo['‘’`]?ng['‘’`]?iroq|telefon qil|позвон|звонок|call/.test(said0);
   const said = textOf(input);
   await tg('sendMessage', {
     chat_id: connection.user_chat_id,
-    text: `💼 ${name} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
+    text: `${summons ? '🔔 Sizni chaqiryapti!\n' : ''}💼 ${name}${msg.from?.username ? ` (@${msg.from.username})` : ''} yozdi:\n${said.slice(0, 400)}\n\n🤖 uz0 javobi:\n${answer.slice(0, 400)}`,
   }).catch(() => {});
 }
 
