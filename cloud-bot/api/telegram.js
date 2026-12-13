@@ -5,6 +5,7 @@ import { tg, tgUpload, webhookSecret } from '../lib/telegram.js';
 import { speak } from '../lib/voice.js';
 import { ACCOUNTS, isConnected, sendFrom } from '../lib/accounts.js';
 import { parseCommand, previewText, readPreview } from '../lib/commands.js';
+import { lookupUser } from '../lib/lookup.js';
 import { understand } from '../lib/understand.js';
 
 const TELEGRAM_SERVICE_ID = 777000;
@@ -49,7 +50,14 @@ async function onMessage(msg) {
     await tg('sendMessage', { chat_id: chatId, text: 'Fayl juda katta (20 MB dan oshmasin).' });
     return;
   }
-  if (isOwner(msg.from) && typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
+  if (isOwner(msg.from)) {
+    const target = lookupTarget(msg, input);
+    if (target) {
+      await tg('sendMessage', { chat_id: chatId, text: await lookupUser(target).catch((e) => `Tekshirib bo‘lmadi: ${e.message}`) });
+      return;
+    }
+    if (typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
+  }
 
   const memoryKey = `bot:${chatId}`;
   const history = await loadHistory(memoryKey);
@@ -191,4 +199,16 @@ function isOwnAccount(user) {
     .map((name) => name.trim().replace(/^@/, '').toLowerCase())
     .filter(Boolean);
   return isOwner(user) || own.includes((user?.username || '').toLowerCase());
+}
+
+/**
+ * Owner asks "who is this?": a bare @username, "/tekshir @x", "@x kim", or a forwarded message.
+ * Returns the username to check, or null.
+ */
+function lookupTarget(msg, input) {
+  const origin = msg.forward_origin;
+  if (origin?.type === 'user' && origin.sender_user?.username) return `@${origin.sender_user.username}`;
+  const text = typeof input.content === 'string' ? input.content.trim() : '';
+  const match = text.match(/^(?:\/?tekshir\s+|kim\s+)?(@[A-Za-z][\w]{3,31})(?:\s+(?:kim|kimligi|tekshir)\??)?\s*\??$/i);
+  return match ? match[1] : null;
 }
