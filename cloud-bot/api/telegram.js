@@ -207,8 +207,10 @@ function isOwnAccount(user) {
  */
 function lookupTarget(msg, input) {
   const origin = msg.forward_origin;
-  if (origin?.type === 'user' && origin.sender_user?.username) return `@${origin.sender_user.username}`;
+  if (origin?.type === 'user' && origin.sender_user) {
+    return origin.sender_user.username ? `@${origin.sender_user.username}` : String(origin.sender_user.id);
+  }
   const text = typeof input.content === 'string' ? input.content.trim() : '';
-  const match = text.match(/^(?:\/?tekshir\s+|kim\s+)?(@[A-Za-z][\w]{3,31})(?:\s+(?:kim|kimligi|tekshir)\??)?\s*\??$/i);
+  const match = text.match(/^(?:\/?tekshir\s+|kim\s+|id:?\s*)?(@[A-Za-z][\w]{3,31}|\d{5,15})(?:\s+(?:kim|kimligi|tekshir)\??)?\s*\??$/i);
   return match ? match[1] : null;
 }

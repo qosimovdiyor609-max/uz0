@@ -27,6 +27,23 @@ function phoneInfo(phone) {
   return `+${phone} — ${regionName.of(parsed.country)} (+${parsed.countryCallingCode})`;
 }
 
+/** Usernames resolve directly; a bare numeric ID only resolves for people this account has seen. */
+async function resolve(client, target) {
+  const query = /^\d+$/.test(target) ? BigInt(target) : target;
+  try {
+    return await client.getEntity(query);
+  } catch {
+    if (typeof query !== 'bigint') return null;
+  }
+  // A fresh session knows nobody; loading recent chats teaches it the people who wrote to the owner.
+  try {
+    await client.getDialogs({ limit: 300 });
+    return await client.getEntity(query);
+  } catch {
+    return null;
+  }
+}
+
 export async function lookupUser(target) {
   const session = process.env.DIYORBEK_SESSION || process.env.GEMINIAD_SESSION;
   if (!session) return 'Tekshirish uchun akkaunt ulanmagan (akkaunt.cmd).';
@@ -37,14 +54,18 @@ export async function lookupUser(target) {
   client.setLogLevel('error');
   try {
     await client.connect();
-    let entity;
-    try {
-      entity = await client.getEntity(target);
-    } catch {
-      return `${target} topilmadi (username noto‘g‘ri yoki o‘chirilgan).`;
+    const entity = await resolve(client, target);
+    if (!entity) {
+      return /^\d+$/.test(target)
+        ? `ID ${target} topilmadi. ID bo‘yicha faqat sizga yozgan yoki siz bilan bir guruhda bo‘lgan odamni topa olaman.`
+        : `${target} topilmadi (username noto‘g‘ri yoki o‘chirilgan).`;
     }
     if (!(entity instanceof Api.User)) return `${target} — bu odam emas (kanal yoki guruh).`;
     const full = await client.invoke(new Api.users.GetFullUser({ id: entity }));
+    const common = await client
+      .invoke(new Api.messages.GetCommonChats({ userId: entity, maxId: 0, limit: 10 }))
+      .then((result) => result.chats.map((chat) => chat.title).filter(Boolean))
+      .catch(() => []);
     const about = full.fullUser?.about;
     const warnings = [
       entity.scam && '🚨 Telegram SCAM (firibgar) deb belgilagan!',
@@ -61,7 +82,7 @@ export async function lookupUser(target) {
       `ID: ${entity.id} (ochilgan: taxminan ${era(entity.id)})`,
       `Telefon: ${phoneInfo(entity.phone)}`,
       `Turi: ${entity.bot ? 'bot' : 'odam'}${entity.premium ? ', Premium' : ''}${entity.verified ? ', tasdiqlangan ✅' : ''}`,
-      `Umumiy guruhlar: ${full.fullUser?.commonChatsCount ?? 0}`,
+      `Siz bilan umumiy guruhlar: ${full.fullUser?.commonChatsCount ?? 0}${common.length ? ` — ${common.join(', ')}` : ''}`,
       about ? `Bio: ${about.slice(0, 200)}` : null,
       warnings.length ? `\n${warnings.join('\n')}` : '\nTelegram bu akkauntni firibgar deb belgilamagan.',
     ]
