@@ -1,24 +1,43 @@
 // Turns the owner's natural-language request ("@ali ga yoz: ertaga kel") into a send command.
 import { chatJson } from './groq.js';
 
-const PARSER_PROMPT =
+const PARSER_PROMPT = (now) =>
+  `Hozir Toshkent vaqti: ${now}. ` +
   'Sen buyruq tahlilchisisan. Foydalanuvchi (bot egasi) kimgadir Telegramda xabar yozdirmoqchimi, aniqla. ' +
   'Faqat JSON qaytar: {"action":"send"|"call"|"none","to":"@username yoki null","text":"yuboriladigan matn yoki null",' +
-  '"account":"geminiad"|"diyorbek"|null}. ' +
-  'action=send: "@x ga yoz/yubor/ayt ..." kabi. action=call: "@x ga qo‘ng‘iroq qil / telefon qil". Boshqa hamma narsa: none. ' +
-  'text — qabul qiluvchiga yuboriladigan tayyor xabar: egasi "ayt" desa, uni uchinchi shaxsdan emas, to‘g‘ridan-to‘g‘ri ' +
-  'murojaat qilib yoz (masalan "aliga ayt ertaga kelsin" -> "Ertaga keling"). ' +
+  '"account":"geminiad"|"diyorbek"|null,"when":"YYYY-MM-DD HH:MM (Toshkent vaqti) yoki null"}. ' +
+  'action=send: "@x ga yoz/yubor/ayt ..." yoki "@x ni soat 7 da uyg‘ot" kabi. action=call: "@x ga qo‘ng‘iroq qil / telefon qil". Boshqa hamma narsa: none. ' +
+  'text — qabul qiluvchiga yuboriladigan tayyor, xushmuomala xabar: egasi "ayt" desa, to‘g‘ridan-to‘g‘ri ' +
+  'murojaat qilib yoz (masalan "aliga ayt ertaga kelsin" -> "Ertaga keling"; "@x ni 7 da uyg‘ot, maktabga" -> "Turing, soat 7 bo‘ldi! Maktabga vaqt ⏰"). ' +
+  'when: vaqt aytilgan bo‘lsa ("ertaga 7 da", "soat 18:30 da", "1 soatdan keyin") aniq sana-vaqtni hisobla, aytilmasa null. ' +
   'account: matnda "geminiad"/"gemini" dan desa geminiad, "diyorbek"/"o‘zimdan"/"mening akkauntimdan" desa diyorbek, aytilmasa null.';
+
+const tashkentNow = () =>
+  new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Tashkent', hour12: false }).slice(0, 16);
+
+/** "YYYY-MM-DD HH:MM" in Tashkent (UTC+5, no DST) -> Date, or null when invalid/past/too far. */
+export function parseWhen(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec((value || '').trim());
+  if (!match) return null;
+  const [, y, mo, d, h, mi] = match.map(Number);
+  const date = new Date(Date.UTC(y, mo - 1, d, h - 5, mi));
+  const ahead = date.getTime() - Date.now();
+  return ahead > 30_000 && ahead < 360 * 86_400_000 ? date : null;
+}
+
+export const formatWhen = (date) =>
+  date.toLocaleString('sv-SE', { timeZone: 'Asia/Tashkent', hour12: false }).slice(0, 16);
 
 export async function parseCommand(text) {
   if (!/@[A-Za-z][\w]{3,}/.test(text)) return { action: 'none' };
   try {
-    const parsed = await chatJson(PARSER_PROMPT, text);
+    const parsed = await chatJson(PARSER_PROMPT(tashkentNow()), text);
     if (!['send', 'call'].includes(parsed.action)) return { action: 'none' };
     const to = /^@[A-Za-z][\w]{3,31}$/.test(parsed.to || '') ? parsed.to : (text.match(/@[A-Za-z][\w]{3,31}/) || [])[0];
     if (!to) return { action: 'none' };
     const account = ['geminiad', 'diyorbek'].includes(parsed.account) ? parsed.account : null;
-    return { action: parsed.action, to, text: (parsed.text || '').trim().slice(0, 3500), account };
+    const when = parsed.when ? parseWhen(parsed.when) : null;
+    return { action: parsed.action, to, text: (parsed.text || '').trim().slice(0, 3500), account, when };
   } catch (error) {
     console.error('parse failed:', error.message);
     return { action: 'none' };
@@ -27,16 +46,26 @@ export async function parseCommand(text) {
 
 /** The confirmation message doubles as storage: the callback re-reads recipient and text from it. */
 export const PREVIEW_HEAD = '📨 Kimga: ';
+export const PREVIEW_WHEN = '\n⏰ Qachon: ';
 export const PREVIEW_BODY = '\n💬 Matn:\n';
 
-export const previewText = (to, text) => `${PREVIEW_HEAD}${to}${PREVIEW_BODY}${text}`;
+export const previewText = (to, text, when) =>
+  `${PREVIEW_HEAD}${to}${when ? `${PREVIEW_WHEN}${formatWhen(when)}` : ''}${PREVIEW_BODY}${text}`;
 
 export function readPreview(message) {
   const value = message?.text || '';
   if (!value.startsWith(PREVIEW_HEAD)) return null;
   const split = value.indexOf(PREVIEW_BODY);
   if (split < 0) return null;
-  const to = value.slice(PREVIEW_HEAD.length, split).trim();
+  let head = value.slice(PREVIEW_HEAD.length, split);
+  let when = null;
+  const at = head.indexOf(PREVIEW_WHEN);
+  if (at >= 0) {
+    when = parseWhen(head.slice(at + PREVIEW_WHEN.length));
+    if (!when) return { expired: true };
+    head = head.slice(0, at);
+  }
+  const to = head.trim();
   const text = value.slice(split + PREVIEW_BODY.length).trim();
-  return /^@[A-Za-z][\w]{3,31}$/.test(to) && text ? { to, text } : null;
+  return /^@[A-Za-z][\w]{3,31}$/.test(to) && text ? { to, text, when } : null;
 }

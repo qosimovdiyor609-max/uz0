@@ -144,7 +144,7 @@ async function handleCommand(chatId, text) {
     await tg('sendMessage', {
       chat_id: chatId,
       text: `📞 ${command.to} ga qo‘ng‘iroqni faqat kompyuterdagi uz0 qila oladi (u yoqiq bo‘lishi kerak). ` +
-        'Kompyuterdagi uz0 chatiga shu buyruqni yozing.',
+        `Uyg‘otish uchun esa xabar qo‘ying, masalan: "${command.to} ga ertaga 7:00 da yoz: Tur, maktabga!"`,
     });
     return true;
   }
@@ -159,7 +159,7 @@ async function handleCommand(chatId, text) {
   }));
   await tg('sendMessage', {
     chat_id: chatId,
-    text: previewText(command.to, command.text),
+    text: previewText(command.to, command.text, command.when),
     reply_markup: { inline_keyboard: [buttons, [{ text: '❌ Bekor', callback_data: 'cancel' }]] },
   });
   return true;
@@ -178,14 +178,16 @@ async function onCallback(query) {
   }
   const account = query.data?.startsWith('send:') ? query.data.slice(5) : null;
   const preview = readPreview(message);
+  if (preview?.expired) return answer('Vaqti o‘tib ketgan — buyruqni qaytadan yozing');
   if (!account || !ACCOUNTS[account] || !preview) return answer('Eskirgan tugma');
   if (!isConnected(account)) {
     return answer(`${ACCOUNTS[account].label} hali ulanmagan — akkaunt.cmd ni ishga tushiring`);
   }
   try {
-    await sendFrom(account, preview.to, preview.text);
-    await edit(`${message.text}\n\n✅ ${ACCOUNTS[account].label} dan yuborildi`);
-    return answer('Yuborildi');
+    await sendFrom(account, preview.to, preview.text, preview.when);
+    const done = preview.when ? 'rejalashtirildi (o‘z vaqtida boradi)' : 'yuborildi';
+    await edit(`${message.text}\n\n✅ ${ACCOUNTS[account].label} dan ${done}`);
+    return answer(preview.when ? 'Rejalashtirildi' : 'Yuborildi');
   } catch (error) {
     console.error('send failed:', error.message);
     await edit(`${message.text}\n\n⚠️ Yuborilmadi: ${error.message.slice(0, 200)}`);

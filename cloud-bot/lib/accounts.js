@@ -10,7 +10,8 @@ export const ACCOUNTS = {
 
 export const isConnected = (account) => Boolean(process.env[ACCOUNTS[account]?.env]);
 
-export async function sendFrom(account, to, text) {
+/** Sends now, or schedules on Telegram's servers when `when` (a Date) is given. */
+export async function sendFrom(account, to, text, when = null) {
   const config = ACCOUNTS[account];
   if (!config) throw new Error('unknown account');
   const session = process.env[config.env];
@@ -22,7 +23,10 @@ export async function sendFrom(account, to, text) {
   client.setLogLevel('error');
   try {
     await client.connect();
-    await client.sendMessage(to, { message: text });
+    const me = await client.getMe();
+    // Writing to yourself goes to Saved Messages; a scheduled one there rings like a reminder.
+    const peer = me.username && to.replace(/^@/, '').toLowerCase() === me.username.toLowerCase() ? 'me' : to;
+    await client.sendMessage(peer, { message: text, ...(when ? { schedule: Math.floor(when.getTime() / 1000) } : {}) });
   } finally {
     await client.disconnect().catch(() => {});
     await client.destroy().catch(() => {});
