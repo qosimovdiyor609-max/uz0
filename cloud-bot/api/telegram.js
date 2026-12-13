@@ -1,7 +1,7 @@
 import { chat } from '../lib/groq.js';
 import { forget, loadHistory, remember } from '../lib/memory.js';
 import { botPrompt, strangerPrompt } from '../lib/persona.js';
-import { tg, tgUpload, webhookSecret } from '../lib/telegram.js';
+import { sendFormatted, tg, tgUpload, webhookSecret } from '../lib/telegram.js';
 import { speak } from '../lib/voice.js';
 import { ACCOUNTS, isConnected, sendFrom } from '../lib/accounts.js';
 import { parseCommand, previewText, readPreview } from '../lib/commands.js';
@@ -53,7 +53,8 @@ async function onMessage(msg) {
   if (isOwner(msg.from)) {
     const target = lookupTarget(msg, input);
     if (target) {
-      await tg('sendMessage', { chat_id: chatId, text: await lookupUser(target).catch((e) => `Tekshirib bo‘lmadi: ${e.message}`) });
+      const report = await lookupUser(target).catch((e) => `Tekshirib bo‘lmadi: ${e.message}`);
+      await sendFormatted({ chat_id: chatId }, report);
       return;
     }
     if (typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
@@ -65,12 +66,14 @@ async function onMessage(msg) {
   if (!answer) return;
   await remember(memoryKey, history, textOf(input), answer);
   const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
-  await tg('sendMessage', {
-    chat_id: chatId,
-    text: (heard + answer).slice(0, 4000),
-    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
-    link_preview_options: { is_disabled: true },
-  });
+  await sendFormatted(
+    {
+      chat_id: chatId,
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+      link_preview_options: { is_disabled: true },
+    },
+    (heard + answer).slice(0, 3800),
+  );
   if (input.transcript) await sendVoice({ chat_id: chatId }, answer);
 }
 
@@ -105,12 +108,10 @@ async function onBusinessMessage(msg) {
   const answer = await chat(strangerPrompt(), input.content, { vision: input.vision, history });
   if (!answer) return;
   await remember(memoryKey, history, textOf(input), answer);
-  await tg('sendMessage', {
-    chat_id: chatId,
-    text: answer.slice(0, 3500),
-    business_connection_id: connectionId,
-    link_preview_options: { is_disabled: true },
-  });
+  await sendFormatted(
+    { chat_id: chatId, business_connection_id: connectionId, link_preview_options: { is_disabled: true } },
+    answer.slice(0, 3500),
+  );
   if (input.transcript) await sendVoice({ chat_id: chatId, business_connection_id: connectionId }, answer);
 
   if (process.env.NOTIFY_OWNER === '0') return;

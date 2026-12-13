@@ -77,13 +77,13 @@ export async function lookupUser(target) {
     ].filter(Boolean);
     const name = [entity.firstName, entity.lastName].filter(Boolean).join(' ') || '—';
     return [
-      `🔎 ${entity.username ? '@' + entity.username : target}`,
-      `Ism: ${name}`,
-      `ID: ${entity.id} (ochilgan: taxminan ${era(entity.id)})`,
-      `Telefon: ${phoneInfo(entity.phone)}`,
-      `Turi: ${entity.bot ? 'bot' : 'odam'}${entity.premium ? ', Premium' : ''}${entity.verified ? ', tasdiqlangan ✅' : ''}`,
-      `Siz bilan umumiy guruhlar: ${full.fullUser?.commonChatsCount ?? 0}${common.length ? ` — ${common.join(', ')}` : ''}`,
-      about ? `Bio: ${about.slice(0, 200)}` : null,
+      `🔎 **${entity.username ? '@' + entity.username : target}**`,
+      `**Ism:** ${name}`,
+      `**ID:** \`${entity.id}\` (ochilgan: taxminan ${era(entity.id)})`,
+      `**Telefon:** ${phoneInfo(entity.phone)}`,
+      `**Turi:** ${entity.bot ? 'bot' : 'odam'}${entity.premium ? ', Premium' : ''}${entity.verified ? ', tasdiqlangan ✅' : ''}`,
+      `**Siz bilan umumiy guruhlar:** ${full.fullUser?.commonChatsCount ?? 0}${common.length ? ` — ${common.join(', ')}` : ''}`,
+      about ? `**Bio:** ${about.slice(0, 200)}` : null,
       warnings.length ? `\n${warnings.join('\n')}` : '\nTelegram bu akkauntni firibgar deb belgilamagan.',
     ]
       .filter((line) => line !== null)

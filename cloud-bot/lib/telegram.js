@@ -18,6 +18,17 @@ export async function tg(method, params = {}) {
   return data.result;
 }
 
+/** Sends text formatted from Markdown; falls back to plain text if Telegram rejects the markup. */
+export async function sendFormatted(params, markdown) {
+  const { toTelegramHtml } = await import('./format.js');
+  try {
+    return await tg('sendMessage', { ...params, text: toTelegramHtml(markdown), parse_mode: 'HTML' });
+  } catch (error) {
+    if (!/parse|entit/i.test(error.message)) throw error;
+    return tg('sendMessage', { ...params, text: markdown });
+  }
+}
+
 /** Uploads a file (e.g. sendVoice) with multipart form data. */
 export async function tgUpload(method, fields, field, bytes, filename, type) {
   const form = new FormData();
