@@ -1,0 +1,17 @@
+name: bot-heartbeat
+
+# Keeps the cloud Jarves bot reachable: if anything removes its Telegram webhook
+# (for example a polling copy of the bot on a PC), this puts it back within minutes.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  heal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --max-time 30 https://uz0-bot.vercel.app/api/setup
