@@ -3,6 +3,7 @@ import { rates, weather } from '../lib/info.js';
 import { listNotes } from '../lib/notes.js';
 import { tg } from '../lib/telegram.js';
 import { ownerChatId } from '../lib/owner.js';
+import { ensureWebhook } from '../lib/webhook.js';
 
 const DAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -13,6 +14,7 @@ export default async function handler(req, res) {
     return res.status(401).end();
   }
   try {
+    await ensureWebhook(req.headers.host).catch((error) => console.error('webhook check failed:', error.message));
     const chatId = await ownerChatId();
     if (!chatId) return res.status(200).json({ ok: false, error: 'owner unknown' });
     const today = new Date(Date.now() + 5 * 3600_000);
