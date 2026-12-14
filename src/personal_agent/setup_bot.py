@@ -539,9 +539,43 @@ async def serve(caught_up):
         await asyncio.gather(worker, return_exceptions=True)
 
 
+async def cloud_webhook(client, token, state):
+    """URL of a webhook that serves this bot elsewhere (e.g. the uz0 cloud bot), remembered once seen.
+
+    A bot can either be polled here or receive a webhook, never both. When the owner moved the bot to
+    the cloud, this copy must stay quiet; and if something on this PC removed the webhook, ask the cloud
+    deployment to re-attach it instead of silently taking the bot over.
+    """
+    info = await call(client, token, 'getWebhookInfo')
+    url = info.get('url') or ''
+    if url and url != state.get('cloud_webhook'):
+        state['cloud_webhook'] = url
+        private_json(STATE_FILE, state)
+    remembered = state.get('cloud_webhook') or ''
+    if remembered and not url:
+        origin = remembered.split('/api/', 1)[0]
+        try:
+            async with client.get(f'{origin}/api/setup') as response:
+                LOG.warning('Cloud bot webhook was removed; re-attach request returned %s', response.status)
+        except Exception as error:
+            LOG.warning('Cloud bot re-attach failed: %s', type(error).__name__)
+    return remembered
+
+
 async def poll_updates(caught_up, state, archive, ready, run_task, updates_types):
     failures = 0
     while True:
+        token = configured_secret('TELEGRAM_BOT_TOKEN')
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=55)) as client:
+                if await cloud_webhook(client, token, state):
+                    # The cloud bot answers; keep Hermes' own Telegram adapter off so it cannot steal the bot.
+                    disable_hermes_telegram_gateway(HERMES_HOME)
+                    caught_up.set()
+                    await asyncio.sleep(600)
+                    continue
+        except Exception as error:
+            LOG.warning('Cloud bot check failed: %s', type(error).__name__)
         token = configured_secret('TELEGRAM_BOT_TOKEN')
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=55)) as client:

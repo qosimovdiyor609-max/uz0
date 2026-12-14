@@ -69,11 +69,16 @@ def known_session_values(root):
             continue
     return values
 
+# Exact placeholder values used in examples/prompts — not anyone's data. Only these exact strings pass.
+PLACEHOLDERS = {'+998901234567'}
+
 def inspect(data, location, known=()):
     text = data.decode('utf-8', errors='replace')
     findings=[]
     for label, pattern in RULES.items():
         for match in re.finditer(pattern, text):
+            if re.sub(r'[\s()-]', '', match.group(0)) in PLACEHOLDERS:
+                continue
             findings.append({'path': location, 'line': text.count('\n', 0, match.start())+1, 'kind': label})
     for value in known:
         if value.casefold() in text.casefold(): findings.append({'path': location, 'kind': 'known-private-value'})
