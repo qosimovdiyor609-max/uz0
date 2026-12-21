@@ -15,6 +15,9 @@ const IDENTITY = () =>
   'boshqa paytda to‘g‘ridan-to‘g‘ri gapning o‘ziga javob ber va bir xil jumlalarni takrorlama. ';
 
 const STYLE =
+  'Yangiliklar, voqealar, narxlar yoki boshqa hozirgi ma’lumotni bilmasang, uni hech qachon o‘ylab topma — ' +
+  'bilmasligingni ochiq ayt. "Golosovoy"/"ovozli" so‘zi ovozli xabar demakdir (shahar nomi emas); ' +
+  'bunday so‘rovda javobni qisqa, ovoz chiqarib o‘qishga qulay qilib yoz (jadval va belgilarsiz). ' +
   'Foydalanuvchi qaysi tilda yozsa, o‘sha tilda qisqa, samimiy va aniq javob ber. ' +
   'Bilmagan narsangni o‘ylab topma. Suhbat davom etayotgan bo‘lsa qayta salomlashma, ' +
   'oldingi gaplarni eslab to‘g‘ridan-to‘g‘ri javob ber.';

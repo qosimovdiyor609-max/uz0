@@ -17,6 +17,8 @@ const isConnected = (account) => Boolean(process.env[ACCOUNTS[account]?.env]);
 const sendFrom = async (...args) => (await import('../lib/accounts.js')).sendFrom(...args);
 const lookupUser = async (target) => (await import('../lib/lookup.js')).lookupUser(target);
 const speak = async (text) => (await import('../lib/voice.js')).speak(text);
+const wantsVoice = (text) =>
+  /golosov|голосов|ovozli|ovozda|ovoz bilan|voice|audio(?:da)?\b/i.test(text || '');
 const makeImage = async (request) => (await import('../lib/images.js')).makeImage(request);
 import { understand } from '../lib/understand.js';
 
@@ -105,7 +107,9 @@ async function onMessage(msg) {
     },
     (heard + answer).slice(0, 3800),
   );
-  if (input.transcript) await sendVoice({ chat_id: chatId }, answer);
+  if (input.transcript || wantsVoice(typeof input.content === 'string' ? input.content : '')) {
+    await sendVoice({ chat_id: chatId }, answer);
+  }
 }
 
 /** Voice messages get a voice answer too (best-effort; the text reply is already sent). */
@@ -144,7 +148,9 @@ async function onBusinessMessage(msg) {
     { chat_id: chatId, business_connection_id: connectionId, link_preview_options: { is_disabled: true } },
     answer.slice(0, 3500),
   );
-  if (input.transcript) await sendVoice({ chat_id: chatId, business_connection_id: connectionId }, answer);
+  if (input.transcript || wantsVoice(typeof input.content === 'string' ? input.content : '')) {
+    await sendVoice({ chat_id: chatId, business_connection_id: connectionId }, answer);
+  }
 
   if (process.env.NOTIFY_OWNER === '0') return;
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
