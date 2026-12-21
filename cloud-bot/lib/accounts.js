@@ -25,10 +25,25 @@ export async function sendFrom(account, to, text, when = null) {
     await client.connect();
     const me = await client.getMe();
     // Writing to yourself goes to Saved Messages; a scheduled one there rings like a reminder.
-    const peer = me.username && to.replace(/^@/, '').toLowerCase() === me.username.toLowerCase() ? 'me' : to;
+    const self = me.username && to.replace(/^@/, '').toLowerCase() === me.username.toLowerCase();
+    const peer = self ? 'me' : /^\d+$/.test(to) ? await byId(client, BigInt(to)) : to;
     await client.sendMessage(peer, { message: text, ...(when ? { schedule: Math.floor(when.getTime() / 1000) } : {}) });
   } finally {
     await client.disconnect().catch(() => {});
     await client.destroy().catch(() => {});
+  }
+}
+
+/** A numeric ID resolves only for people this account has talked to; recent chats teach a fresh session. */
+async function byId(client, id) {
+  try {
+    return await client.getEntity(id);
+  } catch {
+    await client.getDialogs({ limit: 300 });
+    try {
+      return await client.getEntity(id);
+    } catch {
+      throw new Error(`ID ${id} topilmadi — faqat siz bilan yozishgan odamga ID bo‘yicha yozish mumkin`);
+    }
   }
 }

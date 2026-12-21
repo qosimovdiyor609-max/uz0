@@ -136,7 +136,8 @@ async function onBusinessMessage(msg) {
   if (!input || input.tooLarge) return;
   const memoryKey = `biz:${connectionId}:${chatId}`;
   const history = await loadHistory(memoryKey);
-  const answer = await chat(strangerPrompt(), input.content, { vision: input.vision, history });
+  const suspicious = Number(msg.from?.id) > 7_500_000_000;
+  const answer = await chat(strangerPrompt({ suspicious }), input.content, { vision: input.vision, history });
   if (!answer) return;
   await remember(memoryKey, history, textOf(input), answer);
   await sendFormatted(
@@ -149,7 +150,7 @@ async function onBusinessMessage(msg) {
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Kimdir';
   const said0 = textOf(input).toLowerCase();
   // Bot API ids grow over time: very high ids are brand-new accounts, a common sign of scammers.
-  const fresh = Number(msg.from?.id) > 7_500_000_000 ? '⚠️ Juda yangi akkaunt (2025+) — ehtiyot bo‘ling!\n' : '';
+  const fresh = suspicious ? '⚠️ Juda yangi akkaunt (2025+) — ehtiyot bo‘ling!\n' : '';
   const summons = /chaqir|qo['‘’`]?ng['‘’`]?iroq|telefon qil|позвон|звонок|call/.test(said0);
   const said = textOf(input);
   await tg('sendMessage', {

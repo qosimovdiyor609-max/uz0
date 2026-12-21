@@ -4,7 +4,7 @@ import { chatJson } from './groq.js';
 const PARSER_PROMPT = (now) =>
   `Hozir Toshkent vaqti: ${now}. ` +
   'Sen buyruq tahlilchisisan. Foydalanuvchi (bot egasi) kimgadir Telegramda xabar yozdirmoqchimi, aniqla. ' +
-  'Faqat JSON qaytar: {"action":"send"|"call"|"none","to":"@username yoki null","text":"yuboriladigan matn yoki null",' +
+  'Faqat JSON qaytar: {"action":"send"|"call"|"none","to":"@username yoki raqamli ID yoki null","text":"yuboriladigan matn yoki null",' +
   '"account":"geminiad"|"diyorbek"|null,"when":"YYYY-MM-DD HH:MM (Toshkent vaqti) yoki null"}. ' +
   'action=send: "@x ga yoz/yubor/ayt ..." yoki "@x ni soat 7 da uyg‘ot" kabi. action=call: "@x ga qo‘ng‘iroq qil / telefon qil". Boshqa hamma narsa: none. ' +
   'text — qabul qiluvchiga yuboriladigan tayyor, xushmuomala xabar: egasi "ayt" desa, to‘g‘ridan-to‘g‘ri ' +
@@ -28,12 +28,16 @@ export function parseWhen(value) {
 export const formatWhen = (date) =>
   date.toLocaleString('sv-SE', { timeZone: 'Asia/Tashkent', hour12: false }).slice(0, 16);
 
+const TARGET = /^(@[A-Za-z][\w]{3,31}|\d{5,15})$/;
+
 export async function parseCommand(text) {
-  if (!/@[A-Za-z][\w]{3,}/.test(text)) return { action: 'none' };
+  // A target is an @username or a numeric Telegram ID next to a write/call verb.
+  if (!/@[A-Za-z][\w]{3,}/.test(text) && !/\b\d{5,15}\b/.test(text)) return { action: 'none' };
   try {
     const parsed = await chatJson(PARSER_PROMPT(tashkentNow()), text);
     if (!['send', 'call'].includes(parsed.action)) return { action: 'none' };
-    const to = /^@[A-Za-z][\w]{3,31}$/.test(parsed.to || '') ? parsed.to : (text.match(/@[A-Za-z][\w]{3,31}/) || [])[0];
+    const valid = (value) => TARGET.test(String(value || ''));
+    const to = valid(parsed.to) ? String(parsed.to) : (text.match(/@[A-Za-z][\w]{3,31}|\b\d{5,15}\b/) || [])[0];
     if (!to) return { action: 'none' };
     const account = ['geminiad', 'diyorbek'].includes(parsed.account) ? parsed.account : null;
     const when = parsed.when ? parseWhen(parsed.when) : null;
@@ -67,5 +71,5 @@ export function readPreview(message) {
   }
   const to = head.trim();
   const text = value.slice(split + PREVIEW_BODY.length).trim();
-  return /^@[A-Za-z][\w]{3,31}$/.test(to) && text ? { to, text, when } : null;
+  return TARGET.test(to) && text ? { to, text, when } : null;
 }
