@@ -186,7 +186,9 @@ async function handleCommand(chatId, text) {
     await tg('sendMessage', { chat_id: chatId, text: `${command.to} ga nima deb yozay? Masalan: "${command.to} ga yoz: Salom"` });
     return true;
   }
-  const choices = command.account ? [command.account] : Object.keys(ACCOUNTS);
+  // Without an explicit sender, offer only the accounts that can actually send.
+  const connected = Object.keys(ACCOUNTS).filter(isConnected);
+  const choices = command.account ? [command.account] : connected.length ? connected : Object.keys(ACCOUNTS);
   const buttons = choices.map((account) => ({
     text: `${isConnected(account) ? '✅' : '⚠️'} ${ACCOUNTS[account].label} dan`,
     callback_data: `send:${account}`,

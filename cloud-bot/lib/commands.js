@@ -28,6 +28,17 @@ export function parseWhen(value) {
 export const formatWhen = (date) =>
   date.toLocaleString('sv-SE', { timeZone: 'Asia/Tashkent', hour12: false }).slice(0, 16);
 
+/**
+ * Which of the owner's accounts should send, decided from the words alone ("geminiad dan", "o'zimdan").
+ * "@GeminiAd ga yoz" names the recipient, not the sender, so the model's guess is not trusted here.
+ */
+export function senderAccount(text) {
+  const lower = text.toLowerCase().replace(/[‘’`]/g, "'");
+  if (/@?gemini\w*\s*(?:akkaunt\w*\s*)?dan\b/.test(lower)) return 'geminiad';
+  if (/@?diyorbek\w*\s*(?:akkaunt\w*\s*)?dan\b|o'?zimdan|mening akkauntimdan/.test(lower)) return 'diyorbek';
+  return null;
+}
+
 const TARGET = /^(@[A-Za-z][\w]{3,31}|\d{5,15})$/;
 
 export async function parseCommand(text) {
@@ -39,7 +50,7 @@ export async function parseCommand(text) {
     const valid = (value) => TARGET.test(String(value || ''));
     const to = valid(parsed.to) ? String(parsed.to) : (text.match(/@[A-Za-z][\w]{3,31}|\b\d{5,15}\b/) || [])[0];
     if (!to) return { action: 'none' };
-    const account = ['geminiad', 'diyorbek'].includes(parsed.account) ? parsed.account : null;
+    const account = senderAccount(text);
     const when = parsed.when ? parseWhen(parsed.when) : null;
     return { action: parsed.action, to, text: (parsed.text || '').trim().slice(0, 3500), account, when };
   } catch (error) {
