@@ -78,7 +78,8 @@
     if (open > .04) waveUntil = now + 900;
     const target = now < waveUntil ? 1 : 0;
     wave += (target - wave) * .06;
-    if (!document.hidden) render(now);
+    // The particle orb (orb.js) owns the canvas when chosen instead of the robot.
+    if (!document.hidden && document.documentElement.dataset.avatar !== 'orb') render(now);
     if (now > waveUntil + 5500 && open <= .04) waveUntil = now + 1900;
     requestAnimationFrame(frame);
   }
