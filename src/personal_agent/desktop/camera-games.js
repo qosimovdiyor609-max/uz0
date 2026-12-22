@@ -108,7 +108,9 @@
 
   async function open() {
     if (!dialog.open) dialog.showModal();
-    render(await rpc('camera-games-status'));
+    // Start the camera even if the game engine reports a problem, so the user sees the picture and the error.
+    try { render(await rpc('camera-games-status')); }
+    catch (error) { status.textContent = error.message; }
     if (await ensureCamera()) loopTimer = loopTimer || setInterval(loop, 180);
   }
 

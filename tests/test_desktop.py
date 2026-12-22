@@ -134,3 +134,15 @@ def test_activation_checkpoint_preserves_history_and_never_moves_backwards(tmp_p
     assert result['jobs'][0]['id'] == 'keep'
     with pytest.raises(ValueError):
         desktop_rpc.dispatch('prepare-activation', {'owner_seen_id':200,'owner_id':999,'agent_id':222})
+
+
+def test_camera_game_actions_are_not_swallowed_by_camera_actions(tmp_path, monkeypatch):
+    api = DesktopApi(tmp_path)
+
+    class Games:
+        def status(self):
+            return {'game': '', 'available': True}
+
+    monkeypatch.setattr(api, '_camera_games', Games())
+    result = api.invoke('camera-games-status')
+    assert result == {'ok': True, 'result': {'game': '', 'available': True}}

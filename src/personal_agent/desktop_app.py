@@ -314,7 +314,8 @@ class DesktopApi:
                 if not allowed_link(url):
                     raise ValueError('Trend manbasi manzilini tekshiring.')
                 return {'ok': True, 'result': open_url(url)}
-            if action.startswith('camera-'):
+            # 'camera-games-*' also starts with 'camera-'; it is handled by its own branch below.
+            if action.startswith('camera-') and not action.startswith('camera-games-'):
                 if action == 'camera-list':
                     result = self._cameras.list()
                 elif action == 'camera-save':
