@@ -83,6 +83,20 @@
       ctx.ellipse(cx, cy, base * (1.75 + i * .22) * breathe, base * (.34 + i * .08) * breathe, spin * (i ? -1 : 1) * .4, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Voice waveform inside the orb
+    const span = base * .95 * breathe, amp = base * (.03 + energy * .05 + smooth * .42);
+    for (let k = 0; k < 3; k++) {
+      ctx.strokeStyle = `rgba(${Math.min(255, r + 70)},${Math.min(255, g + 50)},${b},${.55 - k * .14 + smooth * .3})`;
+      ctx.lineWidth = 2.2 - k * .6;
+      ctx.beginPath();
+      for (let s = 0; s <= 96; s++) {
+        const u = s / 96, x = cx - span + u * span * 2, env = Math.sin(Math.PI * u) ** 1.6;
+        const y = cy + env * amp * (Math.sin(u * (9 + k * 3) + t * (5 + k * 1.7) + k) * .65
+          + Math.sin(u * (21 - k * 4) - t * (8 + k)) * .35) * (1 - k * .22);
+        s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
     // Dust motes
     for (const m of motes) {
       m.a += .002 + m.s * .004 * (1 + energy);
