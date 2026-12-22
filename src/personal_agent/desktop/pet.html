@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>uz0 robotcha</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font: 13px/1.35 "Segoe UI", system-ui, sans-serif; color: #e8f4ff; }
+  #stage { position: absolute; inset: 0; }
+  #bot { position: absolute; left: 50%; bottom: 0; width: 120px; height: 150px; margin-left: -60px; cursor: grab; }
+  body.open #bot { left: 70px; }
+  #bot.drag { cursor: grabbing; }
+  #flip { width: 100%; height: 100%; transition: transform .25s; transform-origin: 50% 100%; }
+  body.face-right #flip { transform: scaleX(-1); }
+  svg { width: 100%; height: 100%; overflow: visible; }
+  #shadow { fill: rgba(0, 0, 0, .35); transform-origin: 60px 146px; animation: shadow 2.6s ease-in-out infinite; }
+  #body { transform-origin: 60px 140px; animation: breathe 2.6s ease-in-out infinite; }
+  #eyes { transition: transform .35s ease; }
+  .eye { fill: #5fe3ff; filter: url(#glow); transform-box: fill-box; transform-origin: center; animation: blink 4.2s infinite; }
+  #legL, #legR { transform-box: fill-box; transform-origin: 50% 0; }
+  #armL, #armR { transform-box: fill-box; transform-origin: 50% 8%; }
+  #antenna circle { fill: #5fe3ff; filter: url(#glow); animation: pulse 1.6s ease-in-out infinite; }
+
+  body.walk #body { animation: bob .42s ease-in-out infinite; }
+  body.walk #legL { animation: legs .42s ease-in-out infinite; }
+  body.walk #legR { animation: legs .42s ease-in-out infinite reverse; }
+  body.walk #armL { animation: arms .42s ease-in-out infinite reverse; }
+  body.walk #armR { animation: arms .42s ease-in-out infinite; }
+  body.walk #eyes { transform: translateX(-4px); }
+  body.look #eyes { animation: look 2.4s ease-in-out infinite; }
+  body.wave #armR { animation: wave .45s ease-in-out infinite; }
+  body.think #antenna circle { animation-duration: .4s; fill: #ffd25f; }
+  body.think .eye { animation: think 1s ease-in-out infinite; }
+  body.listen .eye { fill: #8cf7a5; }
+  body.listen #antenna circle { fill: #8cf7a5; animation-duration: .5s; }
+  body.talk #mouth { animation: talk .18s ease-in-out infinite alternate; }
+
+  @keyframes breathe { 50% { transform: translateY(-2px) scaleY(1.015); } }
+  @keyframes shadow { 50% { transform: scaleX(.92); } }
+  @keyframes bob { 50% { transform: translateY(-5px) rotate(-2deg); } }
+  @keyframes legs { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(-24deg); } }
+  @keyframes arms { 0%, 100% { transform: rotate(20deg); } 50% { transform: rotate(-20deg); } }
+  @keyframes wave { 0%, 100% { transform: rotate(-150deg); } 50% { transform: rotate(-110deg); } }
+  @keyframes look { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 70% { transform: translateX(6px) translateY(-1px); } }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  @keyframes think { 50% { transform: scale(.75); } }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @keyframes talk { from { transform: scaleY(.3); } to { transform: scaleY(1.6); } }
+  #mouth { transform-box: fill-box; transform-origin: center; }
+
+  #bubble { position: absolute; right: 6px; left: 6px; top: 6px; bottom: 152px; display: none; flex-direction: column;
+    gap: 6px; padding: 10px; border-radius: 14px; background: rgba(9, 16, 30, .94);
+    border: 1px solid rgba(95, 227, 255, .35); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+  body.open #bubble { display: flex; }
+  #bubble::after { content: ""; position: absolute; left: 56px; bottom: -9px; border: 9px solid transparent;
+    border-bottom: 0; border-top-color: rgba(95, 227, 255, .35); }
+  #head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  #head span { flex: 1; }
+  #answer { flex: 1; overflow: auto; white-space: pre-wrap; user-select: text; color: #cfe6f7; padding-right: 4px; }
+  #answer:empty::before { content: "Salom! Yozing yoki 🎤 bosib gapiring — ishni bajaraman."; color: #7f9bb3; }
+  form { display: flex; gap: 5px; }
+  input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 9px; border: 1px solid #27405a;
+    background: #0d1a2c; color: #fff; outline: none; font: inherit; }
+  input:focus { border-color: #5fe3ff; }
+  button { border: 1px solid #27405a; background: #12233a; color: #e8f4ff; border-radius: 9px; padding: 6px 9px;
+    cursor: pointer; font: inherit; }
+  button:hover { border-color: #5fe3ff; }
+  button.on { background: #1f6b3a; border-color: #8cf7a5; }
+  .mini { padding: 2px 7px; font-size: 12px; }
+</style>
+</head>
+<body class="idle face-left">
+<div id="stage">
+  <div id="bubble">
+    <div id="head"><span>uz0</span>
+      <button class="mini" id="main" title="Asosiy oynani ochish">uz0 ni ochish</button>
+      <button class="mini" id="off" title="Robotchani o‘chirish (asosiy oynadan qayta yoqiladi)">O‘chirish</button>
+      <button class="mini" id="close" title="Yopish">✕</button></div>
+    <div id="answer"></div>
+    <form id="form"><input id="text" maxlength="8000" placeholder="Nima qilay?" autocomplete="off">
+      <button type="button" id="mic" title="Gapirish">🎤</button><button type="submit">➤</button></form>
+  </div>
+  <div id="bot" title="Bosing — yozing yoki gapiring">
+    <div id="flip">
+      <svg viewBox="0 0 120 150" aria-hidden="true">
+        <defs>
+          <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2.2" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f7fb"/><stop offset="1" stop-color="#aab6c4"/></linearGradient>
+          <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2433"/><stop offset="1" stop-color="#0a0f18"/></linearGradient>
+        </defs>
+        <ellipse id="shadow" cx="60" cy="146" rx="30" ry="4"/>
+        <g id="legL"><rect x="45" y="112" width="9" height="24" rx="4.5" fill="#8d99a8"/><rect x="42" y="132" width="15" height="7" rx="3.5" fill="#dfe6ee"/></g>
+        <g id="legR"><rect x="66" y="112" width="9" height="24" rx="4.5" fill="#8d99a8"/><rect x="63" y="132" width="15" height="7" rx="3.5" fill="#dfe6ee"/></g>
+        <g id="body">
+          <g id="armL"><rect x="25" y="88" width="8" height="24" rx="4" fill="#c9d2dc"/></g>
+          <g id="armR"><rect x="87" y="88" width="8" height="24" rx="4" fill="#c9d2dc"/></g>
+          <rect x="34" y="84" width="52" height="34" rx="14" fill="url(#shell)"/>
+          <rect x="47" y="94" width="26" height="12" rx="6" fill="#0f1826"/>
+          <rect id="mouth" x="52" y="99" width="16" height="2.4" rx="1.2" fill="#5fe3ff"/>
+          <g id="antenna"><rect x="58.5" y="8" width="3" height="12" rx="1.5" fill="#aab6c4"/><circle cx="60" cy="8" r="4"/></g>
+          <rect x="12" y="18" width="96" height="68" rx="34" fill="url(#shell)"/>
+          <rect x="8" y="38" width="10" height="28" rx="5" fill="#dfe6ee"/>
+          <rect x="102" y="38" width="10" height="28" rx="5" fill="#dfe6ee"/>
+          <rect x="21" y="27" width="78" height="50" rx="25" fill="url(#face)"/>
+          <g id="eyes"><rect class="eye" x="38" y="44" width="13" height="16" rx="6.5"/><rect class="eye" x="69" y="44" width="13" height="16" rx="6.5"/></g>
+        </g>
+      </svg>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const body = document.body, bot = document.getElementById('bot'), answer = document.getElementById('answer');
+  const text = document.getElementById('text'), mic = document.getElementById('mic');
+  const api = () => window.pywebview && window.pywebview.api;
+  let open = false, busy = false, recording = false, mode = 'idle', facing = -1, audio = null;
+
+  function setMode(next) {
+    if (busy || recording) next = recording ? 'listen' : 'think';
+    if (audio) next = 'talk';
+    if (next === mode) return;
+    for (const m of ['idle', 'walk', 'look', 'wave', 'chat', 'think', 'listen', 'talk']) body.classList.remove(m);
+    body.classList.add(next);
+    mode = next;
+  }
+  function setFacing(f) {
+    facing = f;
+    body.classList.toggle('face-right', f > 0);
+    body.classList.toggle('face-left', f <= 0);
+  }
+  async function poll() {
+    try {
+      const s = await api().state();
+      if (!open) setFacing(s.facing);
+      setMode(open ? 'chat' : s.mode);
+    } catch (e) {}
+    setTimeout(poll, 150);
+  }
+  async function setOpen(value) {
+    open = value;
+    body.classList.toggle('open', open);
+    if (open) setFacing(-1);
+    try { await api().open(open); } catch (e) {}
+    if (open) setTimeout(() => text.focus(), 60);
+    setMode(open ? 'chat' : 'idle');
+  }
+
+  // Click opens the bubble, dragging moves the robot along the floor.
+  let down = null, moved = false;
+  bot.addEventListener('pointerdown', e => { down = e.screenX; moved = false; bot.setPointerCapture(e.pointerId); });
+  bot.addEventListener('pointermove', e => {
+    if (down === null) return;
+    const dx = e.screenX - down;
+    if (Math.abs(dx) > 3) { moved = true; bot.classList.add('drag'); down = e.screenX; api() && api().drag(dx, 0); }
+  });
+  bot.addEventListener('pointerup', () => {
+    bot.classList.remove('drag');
+    if (down !== null && !moved) setOpen(!open);
+    down = null;
+  });
+  document.getElementById('close').onclick = () => setOpen(false);
+  document.getElementById('main').onclick = () => api().show_main();
+  document.getElementById('off').onclick = () => api().hide();
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) setOpen(false); });
+
+  async function say(reply) {
+    try {
+      const {audio: data} = await api().speak(reply.slice(0, 1200));
+      if (!data) return;
+      audio = new Audio('data:audio/mpeg;base64,' + data);
+      setMode('talk');
+      audio.onended = audio.onerror = () => { audio = null; setMode(open ? 'chat' : 'idle'); };
+      await audio.play();
+    } catch (e) { audio = null; }
+  }
+  async function send(message, voice) {
+    message = (message || '').trim();
+    if (!message || busy) return;
+    busy = true; setMode('think');
+    answer.textContent = '⏳ ' + message;
+    try {
+      const {text: reply} = await api().chat(message);
+      answer.textContent = reply;
+      if (voice) say(reply);
+    } catch (e) {
+      answer.textContent = '⚠️ ' + (e && e.message || e);
+    } finally { busy = false; setMode(open ? 'chat' : 'idle'); }
+  }
+  document.getElementById('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const value = text.value; text.value = '';
+    send(value, false);
+  });
+  mic.addEventListener('click', async () => {
+    if (busy) return;
+    mic.disabled = true;
+    try {
+      if (!recording) {
+        if (audio) { audio.pause(); audio = null; }
+        const r = await api().voice_start();
+        recording = true; mic.classList.add('on'); setMode('listen');
+        answer.textContent = '🎤 Gapiring… tugatish uchun yana bosing.';
+        clearTimeout(mic._t);
+        mic._t = setTimeout(() => recording && mic.click(), ((r && r.seconds) || 30) * 1000);
+      } else {
+        clearTimeout(mic._t);
+        recording = false; mic.classList.remove('on');
+        answer.textContent = '⏳ Ovoz matnga aylantirilmoqda…';
+        const r = await api().voice_finish();
+        mic.disabled = false;
+        await send(r && r.text, true);
+        if (!(r && r.text)) answer.textContent = 'Ovoz eshitilmadi, qayta urinib ko‘ring.';
+      }
+    } catch (e) {
+      recording = false; mic.classList.remove('on');
+      answer.textContent = '⚠️ ' + (e && e.message || e);
+    } finally { mic.disabled = false; setMode(open ? 'chat' : 'idle'); }
+  });
+
+  window.addEventListener('pywebviewready', poll);
+  if (api()) poll();
+})();
+</script>
+</body>
+</html>
