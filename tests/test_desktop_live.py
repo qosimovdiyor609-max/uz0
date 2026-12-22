@@ -419,3 +419,14 @@ async def test_gemini_flushes_a_paused_microphone_once_and_resumes():
     finally:
         sender.cancel()
         await asyncio.gather(sender, return_exceptions=True)
+
+
+def test_echo_check_ignores_speaker_blocks_that_end_before_the_window(monkeypatch):
+    import numpy as np
+    audio = live.Audio()
+    audio.mic_rate = audio.output_rate = 16000
+    loud = (12000 * np.sin(np.arange(1600) * .2)).astype('<i2').tobytes()
+    # A speaker block far in the past gives a negative window end; it must be skipped, not crash.
+    old_block = (99.5, 99.75, loud[:3200])  # listed end is later than its samples actually last
+    result = audio._near_end(100.0, loud, [old_block])
+    assert result is None or isinstance(result, bytes)

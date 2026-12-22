@@ -274,6 +274,9 @@ class Audio:
             samples = np.frombuffer(raw, dtype='<i2').astype(np.float32) / 32768
             first = max(0, round((start - origin) * grid_rate))
             last = min(len(far), round((start - origin + len(samples) / self.output_rate) * grid_rate))
+            if last <= first:
+                # A negative end would slice from the back of `far` and break the assignment below.
+                continue
             positions = (origin - start + np.arange(first, last) / grid_rate) * self.output_rate
             far[first:last] = np.interp(positions, np.arange(len(samples)), samples, left=0, right=0)
         windows = np.lib.stride_tricks.sliding_window_view(far, grid_length)
