@@ -1,0 +1,242 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.MAIN_BOT_TOKEN = '100000001:MAINMAINMAINMAINMAINMAINMAINMAINMAIN';
+process.env.ADMIN_ID = '1';
+process.env.ENC_KEY = 'test-key';
+
+const { transport, decrypt } = await import('../lib/tg.js');
+const { _memReset, getJ, r } = await import('../lib/db.js');
+const { handleMain } = await import('../lib/main.js');
+const { handleChild } = await import('../lib/child.js');
+
+const BOTS = {
+  [process.env.MAIN_BOT_TOKEN]: { id: 100000001, username: 'botyasa_bot', first_name: 'BotYasa' },
+  '200000002:CHILDCHILDCHILDCHILDCHILDCHILDCHILD': { id: 200000002, username: 'test_shop_bot', first_name: 'Shop' },
+};
+let calls = [];
+let mid = 1000;
+let memberStatus = 'member';
+transport.call = async (token, method, params) => {
+  calls.push({ token, method, params });
+  if (method === 'getMe') return BOTS[token] ? { ok: true, result: BOTS[token] } : { ok: false, error_code: 401, description: 'Unauthorized' };
+  if (method === 'getChatMember') return { ok: true, result: { status: params.user_id === 200000002 || params.user_id === 100000001 ? 'administrator' : memberStatus } };
+  if (method === 'getChat') return { ok: true, result: { id: -1001, title: 'Kanal', username: 'kanal' } };
+  if (['sendMessage', 'copyMessage', 'sendPhoto', 'sendVideo', 'editMessageText'].includes(method)) return { ok: true, result: { message_id: ++mid } };
+  return { ok: true, result: true };
+};
+transport.upload = async () => ({ ok: true, result: { message_id: ++mid } });
+
+const BASE = 'https://builder.example';
+const user = (id, name = 'U' + id) => ({ id, first_name: name, username: 'user' + id });
+const msg = (from, text, extra = {}) => ({ message: { message_id: ++mid, from, chat: { id: from.id, type: 'private' }, text, ...extra } });
+const cb = (from, data) => ({ callback_query: { id: 'q' + ++mid, from, data, message: { message_id: 5, chat: { id: from.id, type: 'private' } } } });
+const texts = () => calls.filter(c => ['sendMessage', 'editMessageText'].includes(c.method)).map(c => c.params.text);
+const last = () => texts().at(-1) || '';
+const CHILD = '200000002:CHILDCHILDCHILDCHILDCHILDCHILDCHILD';
+
+beforeEach(() => { _memReset(); calls = []; memberStatus = 'member'; });
+
+test('user creates a shop bot and the token is stored encrypted', async () => {
+  const u = user(2);
+  await handleMain(msg(u, '/start'), BASE);
+  assert.match(last(), /Bot yaratish/);
+  await handleMain(msg(u, '➕ Bot yaratish'), BASE);
+  assert.match(last(), /Shablonni tanlang/);
+  await handleMain(cb(u, 'm:tpl:shop'), BASE);
+  assert.match(last(), /tokenini yuboring/);
+  await handleMain(msg(u, CHILD), BASE);
+  assert.match(last(), /Botingiz tayyor/);
+  const hook = calls.find(c => c.method === 'setWebhook' && c.token === CHILD);
+  assert.equal(hook.params.url, BASE + '/api/bot?id=200000002');
+  assert.ok(calls.some(c => c.method === 'deleteMessage'), 'token message is deleted from chat');
+  const bot = await getJ('bot:200000002');
+  assert.equal(bot.tpl, 'shop');
+  assert.ok(!JSON.stringify(bot).includes('CHILDCHILD'), 'token not stored in plain text');
+  assert.equal(decrypt(bot.tok), CHILD);
+  assert.ok(texts().some(t => t.includes('Yangi bot')), 'admin notified');
+});
+
+test('wrong token and missing template are handled', async () => {
+  const u = user(3);
+  await handleMain(msg(u, '999999999:BADBADBADBADBADBADBADBADBADBADBAD'), BASE);
+  assert.match(last(), /noto‘g‘ri/);
+  await handleMain(msg(u, CHILD), BASE);
+  assert.match(last(), /shablonni tanlang/i);
+});
+
+async function makeShop() {
+  const owner = user(2);
+  await handleMain(cb(owner, 'm:tpl:shop'), BASE);
+  await handleMain(msg(owner, CHILD), BASE);
+  return owner;
+}
+
+test('shop: owner adds product, customer orders, owner gets order', async () => {
+  const owner = await makeShop();
+  calls = [];
+  await handleChild('200000002', msg(owner, '/admin'));
+  assert.match(last(), /admin panel/);
+  await handleChild('200000002', cb(owner, 't:add'));
+  await handleChild('200000002', msg(owner, '-'));
+  await handleChild('200000002', msg(owner, 'Olma'));
+  await handleChild('200000002', msg(owner, '12 000'));
+  assert.match(last(), /Olma.*qo‘shildi/);
+
+  const c = user(7, 'Ali');
+  await handleChild('200000002', msg(c, '/start'));
+  assert.match(last(), /botyasa_bot orqali yasalgan/);
+  await handleChild('200000002', msg(c, '🛍 Katalog'));
+  const card = calls.filter(x => x.method === 'sendMessage').at(-1);
+  const add = card.params.reply_markup.inline_keyboard[0][0].callback_data;
+  await handleChild('200000002', cb(c, add));
+  await handleChild('200000002', cb(c, add));
+  await handleChild('200000002', msg(c, '🧺 Savat'));
+  assert.match(last(), /Olma × 2 = 24 000/);
+  await handleChild('200000002', cb(c, 'u:order'));
+  await handleChild('200000002', msg(c, '', { contact: { phone_number: '+998901234567' } }));
+  await handleChild('200000002', msg(c, 'Chilonzor 5'));
+  const order = calls.find(x => x.method === 'sendMessage' && String(x.params.chat_id) === '2' && /Buyurtma #1/.test(x.params.text));
+  assert.ok(order, 'owner got the order');
+  assert.match(order.params.text, /24 000/);
+  assert.match(last(), /qabul qilindi/);
+});
+
+test('child admin: broadcast and stranger cannot open /admin', async () => {
+  const owner = await makeShop();
+  const a = user(8), b = user(9);
+  await handleChild('200000002', msg(a, '/start'));
+  await handleChild('200000002', msg(b, '/start'));
+  await handleChild('200000002', msg(a, '/admin'));
+  assert.match(last(), /faqat bot egasi/);
+  await handleChild('200000002', cb(owner, 'a:bc'));
+  await handleChild('200000002', msg(owner, 'Aksiya!'));
+  await handleChild('200000002', cb(owner, 'a:bc_yes'));
+  const copies = calls.filter(x => x.method === 'copyMessage' && x.token === CHILD);
+  assert.equal(copies.length, 3); // owner + 2 users
+  assert.match(last(), /tugadi/);
+});
+
+test('mandatory subscription blocks until joined', async () => {
+  const owner = await makeShop();
+  await handleChild('200000002', cb(owner, 'a:sub_add'));
+  await handleChild('200000002', msg(owner, '@kanal'));
+  assert.ok(texts().some(t => /majburiy obunaga qo‘shildi/.test(t)));
+  memberStatus = 'left';
+  const c = user(11);
+  await handleChild('200000002', msg(c, '/start'));
+  assert.match(last(), /obuna bo‘ling/);
+  memberStatus = 'member';
+  await handleChild('200000002', cb(c, 's:check'));
+  assert.match(last(), /Do‘konimizga xush kelibsiz/);
+});
+
+test('super admin: bots list, token reveal, donate card, block', async () => {
+  await makeShop();
+  const admin = user(1);
+  await handleMain(msg(admin, '/admin'), BASE);
+  assert.match(last(), /Bosh admin panel/);
+  await handleMain(cb(admin, 'a:bot:200000002'), BASE);
+  assert.match(last(), /200000002:CH…HILD|200000002:CH…ILD/);
+  assert.ok(!last().includes('CHILDCHILDCHILD'), 'token masked by default');
+  await handleMain(cb(admin, 'a:bottok:200000002'), BASE);
+  assert.ok(last().includes(CHILD), 'full token on explicit request');
+
+  await handleMain(cb(admin, 'a:doncard'), BASE);
+  await handleMain(msg(admin, '8600 1234 5678 9012'), BASE);
+  await handleMain(cb(admin, 'a:donname'), BASE);
+  await handleMain(msg(admin, 'Diyorbek Qosimov'), BASE);
+  await handleMain(cb(admin, 'a:dontoggle'), BASE);
+  const u = user(5);
+  await handleMain(msg(u, '💝 Qo‘llab-quvvatlash'), BASE);
+  assert.match(last(), /8600 1234 5678 9012/);
+  assert.match(last(), /Diyorbek Qosimov/);
+  assert.match(last(), /@Diyorbek_Qsv/);
+
+  await handleMain(cb(admin, 'a:block'), BASE);
+  await handleMain(msg(admin, '2'), BASE);
+  assert.equal((await getJ('bot:200000002')).blocked, true);
+  await handleMain(msg(user(2), '/start'), BASE);
+  assert.match(last(), /bloklangansiz/);
+});
+
+test('quiz, kino and referal templates work', async () => {
+  const owner = user(2);
+  for (const tpl of ['quiz']) {
+    await handleMain(cb(owner, 'm:tpl:' + tpl), BASE);
+    await handleMain(msg(owner, CHILD), BASE);
+  }
+  await handleChild('200000002', cb(owner, 't:add'));
+  await handleChild('200000002', msg(owner, '2+2?'));
+  await handleChild('200000002', msg(owner, '3\n4\n5'));
+  await handleChild('200000002', msg(owner, '2'));
+  const p = user(20);
+  await handleChild('200000002', msg(p, '/start'));
+  await handleChild('200000002', msg(p, '▶️ Testni boshlash'));
+  await handleChild('200000002', cb(p, 'u:a:0.1.0'));
+  assert.match(last(), /1\/1/);
+  await handleChild('200000002', msg(p, '🏆 Reyting'));
+  assert.match(last(), /U20.*— 1/);
+
+  // switch template to kino via main bot
+  await handleMain(cb(owner, 'm:settpl:200000002.kino'), BASE);
+  assert.equal((await getJ('bot:200000002')).tpl, 'kino');
+  await handleChild('200000002', cb(owner, 't:add'));
+  await handleChild('200000002', msg(owner, '', { video: { file_id: 'VID1' }, caption: 'Avatar' }));
+  await handleChild('200000002', msg(owner, '125'));
+  await handleChild('200000002', msg(p, '125'));
+  assert.ok(calls.some(c => c.method === 'sendVideo' && c.params.video === 'VID1'));
+  await handleChild('200000002', msg(p, '999'));
+  assert.match(last(), /topilmadi/);
+
+  await handleMain(cb(owner, 'm:settpl:200000002.referal'), BASE);
+  await handleChild('200000002', msg(user(30), '/start ref_20'));
+  assert.equal(await r('ZSCORE', 'b:200000002:reftop', '20'), '1');
+});
+
+test('anketa, support, anonim, donat, autoreply, giveaway', async () => {
+  const owner = user(2);
+  await handleMain(cb(owner, 'm:tpl:anketa'), BASE);
+  await handleMain(msg(owner, CHILD), BASE);
+  const p = user(40, 'Vali');
+  await handleChild('200000002', msg(p, '/start'));
+  await handleChild('200000002', msg(p, '📝 Ariza topshirish'));
+  await handleChild('200000002', msg(p, 'Vali Valiyev'));
+  await handleChild('200000002', msg(p, '20'));
+  await handleChild('200000002', msg(p, '+998900000000'));
+  assert.ok(calls.some(c => c.method === 'sendMessage' && String(c.params.chat_id) === '2' && /Yangi ariza #1/.test(c.params.text) && /Vali Valiyev/.test(c.params.text)));
+
+  for (const tpl of ['support', 'anonim']) {
+    await handleMain(cb(owner, 'm:settpl:200000002.' + tpl), BASE);
+    calls = [];
+    await handleChild('200000002', msg(p, 'Salom, savol bor'));
+    const head = calls.find(c => c.method === 'sendMessage' && String(c.params.chat_id) === '2');
+    if (tpl === 'anonim') assert.ok(!head.params.text.includes('Vali'), 'anonymous hides name');
+    else assert.ok(head.params.text.includes('Vali'));
+    const copy = calls.find(c => c.method === 'copyMessage');
+    const relayed = mid - 1; // copy result, followed by the confirmation message
+    await handleChild('200000002', msg(owner, 'Javob', { reply_to_message: { message_id: relayed } }));
+    assert.ok(calls.some(c => c.method === 'copyMessage' && c.params.chat_id === '40'), tpl + ': reply delivered');
+    assert.ok(copy);
+  }
+
+  await handleMain(cb(owner, 'm:settpl:200000002.donat'), BASE);
+  await handleChild('200000002', cb(owner, 't:card'));
+  await handleChild('200000002', msg(owner, '9860 0000 1111 2222'));
+  await handleChild('200000002', msg(p, '💝 Donat qilish'));
+  assert.match(last(), /9860 0000 1111 2222/);
+
+  await handleMain(cb(owner, 'm:settpl:200000002.autoreply'), BASE);
+  await handleChild('200000002', cb(owner, 't:add'));
+  await handleChild('200000002', msg(owner, 'narx, qancha'));
+  await handleChild('200000002', msg(owner, 'Narxi 50 000 so‘m'));
+  await handleChild('200000002', msg(p, 'qancha turadi?'));
+  assert.match(last(), /Narxi 50 000/);
+
+  await handleMain(cb(owner, 'm:settpl:200000002.giveaway'), BASE);
+  await handleChild('200000002', msg(p, '🎉 Qatnashish'));
+  assert.match(last(), /ishtirokchisisiz/);
+  await handleChild('200000002', cb(owner, 't:pick'));
+  await handleChild('200000002', msg(owner, '1'));
+  assert.match(last(), /G‘oliblar/);
+});
