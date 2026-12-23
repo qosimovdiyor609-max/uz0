@@ -1,7 +1,7 @@
 // The builder bot itself: users create bots here; ADMIN_ID gets the super admin panel.
 import { r, pipe, getJ, setJ } from './db.js';
 import { tg, encrypt, decrypt, hookSecret, maskToken, esc, looksLikeToken, sendFile } from './tg.js';
-import { Ctx, kb, btn, urlBtn, replyKb, touchUser, checkSubscription, userLabel, stats } from './core.js';
+import { Ctx, kb, btn, urlBtn, replyKb, touchUser, checkSubscription, userLabel, stats, extractPremium, plain } from './core.js';
 import { adminHome, adminCallback, adminInput, startText } from './admin.js';
 import { TEMPLATES, byId } from './templates/index.js';
 
@@ -20,6 +20,7 @@ export async function handleMain(update, base) {
   const ctx = new Ctx({ token, scope: 'main', update, me: { id: cfg.botId, username: cfg.username } });
   if (!ctx.from || (!ctx.isPrivate && !ctx.cb)) return;
   ctx.base = base;
+  ctx.pemoji = cfg.pemoji || null;
 
   if (!ctx.isOwner && await r('SISMEMBER', 'blocked', ctx.uid)) {
     if (!ctx.cb) await ctx.send('⛔ Siz bloklangansiz. Savol bo‘lsa: @' + support(cfg));
@@ -77,11 +78,11 @@ export async function handleMain(update, base) {
   if (looksLikeToken(ctx.text)) return createBot(ctx, st?.step === 'm:token' ? st.data.tpl : null);
   if (st?.step === 'm:token') return ctx.send('Bu token emas. @BotFather bergan tokenni to‘liq nusxalab yuboring.');
 
-  switch (ctx.text) {
-    case '➕ Bot yaratish': return templateList(ctx, 0);
-    case '🤖 Botlarim': return myBots(ctx);
-    case '💝 Qo‘llab-quvvatlash': return donate(ctx, cfg);
-    case '🆘 Yordam': return help(ctx, cfg);
+  switch (plain(ctx.text)) {
+    case 'Bot yaratish': return templateList(ctx, 0);
+    case 'Botlarim': return myBots(ctx);
+    case 'Qo‘llab-quvvatlash': return donate(ctx, cfg);
+    case 'Yordam': return help(ctx, cfg);
     default: return ctx.send('Quyidagi tugmalardan foydalaning 👇', MENU);
   }
 }
@@ -251,6 +252,7 @@ function superRows(cfg) {
     [btn('💝 Donat', 'a:don'), btn('🚫 Bloklash', 'a:block')],
     [btn(cfg.footer === false ? '🏷 Reklama yozuvi: o‘chiq' : '🏷 Reklama yozuvi: yoqiq', 'a:footer'), btn('🆘 Yordam @username', 'a:sup')],
     [btn('📁 Botlar CSV', 'a:csvbots'), btn('📁 Foydalanuvchilar CSV', 'a:csvusers')],
+    [btn('✨ Premium emoji', 'a:pemoji')],
   ];
 }
 
@@ -331,6 +333,15 @@ async function superCallback(ctx, action, arg, home) {
       return superCallback(ctx, 'don', '', home);
     }
     case 'footer': await ctx.saveCfg({ footer: cfg.footer === false }); return home();
+    case 'pemoji': {
+      const map = cfg.pemoji || {};
+      await ctx.setState('a:pemoji');
+      return ctx.edit(`✨ <b>Premium emoji</b>: ${Object.keys(map).length} ta ulangan ${Object.keys(map).join(' ')}\n\n` +
+        'Menga premium emojilarni bitta xabarda yuboring (masalan 🤖 ➕ 💝 🆘 ✅ 👑 📊 📢).\n' +
+        'Har bir premium emoji botdagi xuddi shu oddiy emoji o‘rniga xabarlarda va tugmalarda chiqadi.\n\n' +
+        '⚠️ Ishlashi uchun bot egasida (sizda) Telegram Premium bo‘lishi kerak.', kb([[btn('🧹 Tozalash', 'a:pemoji_clear')], back]));
+    }
+    case 'pemoji_clear': await ctx.saveCfg({ pemoji: {} }); ctx.pemoji = null; await ctx.clearState(); return home();
     case 'sup': await ctx.setState('a:sup'); return ctx.edit(`Yordam uchun @username yuboring (hozir: @${support(cfg)}):`, kb([back]));
     case 'block':
       await ctx.setState('a:block');
@@ -374,6 +385,16 @@ async function superInput(ctx, st, home) {
       const cfg = await ctx.cfg();
       await ctx.saveCfg({ donate: { ...(cfg.donate || {}), name: ctx.text.slice(0, 80) } });
       break;
+    }
+    case 'a:pemoji': {
+      const found = extractPremium(ctx.update.message);
+      if (!Object.keys(found).length) { await ctx.send('Bu xabarda premium emoji yo‘q. Premium (animatsiyali) emojilarni yuboring.'); return true; }
+      const cfg = await ctx.cfg();
+      const pemoji = { ...(cfg.pemoji || {}), ...found };
+      await ctx.saveCfg({ pemoji });
+      ctx.pemoji = pemoji;
+      await ctx.send(`✅ ${Object.keys(found).length} ta premium emoji qo‘shildi: ${Object.keys(found).join(' ')}\nYana yuborishingiz mumkin yoki ⬅️ Orqaga.`, kb([back]));
+      return true;
     }
     case 'a:sup': {
       const u = ctx.text.replace(/^@/, '').trim();

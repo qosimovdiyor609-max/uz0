@@ -17,6 +17,7 @@ export class Ctx {
     this.chatId = this.msg?.chat?.id;
     this.text = (update.message?.text || '').trim();
     this.isPrivate = this.msg?.chat?.type === 'private';
+    this.pemoji = null; // { '🤖': '5368…' } premium emoji map (main bot only)
   }
 
   get uid() { return this.from ? String(this.from.id) : ''; }
@@ -27,17 +28,29 @@ export class Ctx {
   call(method, params) { return tg(this.token, method, params); }
   callSafe(method, params) { return tgSafe(this.token, method, params); }
 
+  /** Swap plain emoji for the owner's premium versions; falls back to plain text if Telegram refuses. */
+  async withPremium(method, params) {
+    if (!this.pemoji || !Object.keys(this.pemoji).length) return this.call(method, params);
+    try {
+      return await this.call(method, premiumize(params, this.pemoji));
+    } catch (e) {
+      if (e.code !== 400 || /message is not modified/i.test(e.message)) throw e;
+      return this.call(method, params);
+    }
+  }
+
   send(text, extra = {}, chatId = this.chatId) {
-    return this.call('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+    return this.withPremium('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
   }
 
   async edit(text, extra = {}) {
     if (this.cb && this.msg) {
-      const ok = await this.callSafe('editMessageText', {
-        chat_id: this.chatId, message_id: this.msg.message_id, text, parse_mode: 'HTML',
-        disable_web_page_preview: true, ...extra,
-      });
-      if (ok) return ok;
+      try {
+        return await this.withPremium('editMessageText', {
+          chat_id: this.chatId, message_id: this.msg.message_id, text, parse_mode: 'HTML',
+          disable_web_page_preview: true, ...extra,
+        });
+      } catch { /* fall through to a new message */ }
     }
     return this.send(text, extra);
   }
@@ -58,6 +71,40 @@ export class Ctx {
     return cfg;
   }
 }
+
+// ---- premium (custom) emoji ----
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function premiumize(params, map) {
+  const keys = Object.keys(map).sort((a, b) => b.length - a.length);
+  const re = new RegExp(keys.map(escRe).join('|'), 'gu');
+  const out = { ...params };
+  if (out.text) {
+    // only outside of HTML tags
+    out.text = out.text.split(/(<[^>]+>)/).map(part => part.startsWith('<') ? part
+      : part.replace(re, e => `<tg-emoji emoji-id="${map[e]}">${e}</tg-emoji>`)).join('');
+  }
+  const fixButton = b => {
+    const hit = keys.find(k => b.text.startsWith(k));
+    return hit && !b.icon_custom_emoji_id ? { ...b, text: b.text.slice(hit.length).trim() || b.text, icon_custom_emoji_id: map[hit] } : b;
+  };
+  const rm = out.reply_markup;
+  if (rm?.inline_keyboard) out.reply_markup = { ...rm, inline_keyboard: rm.inline_keyboard.map(row => row.map(fixButton)) };
+  if (rm?.keyboard) out.reply_markup = { ...rm, keyboard: rm.keyboard.map(row => row.map(fixButton)) };
+  return out;
+}
+
+/** Collect premium emoji from a message: { plainEmoji: customEmojiId }. */
+export function extractPremium(message) {
+  const text = message.text || message.caption || '';
+  const found = {};
+  for (const e of message.entities || message.caption_entities || []) {
+    if (e.type === 'custom_emoji') found[text.slice(e.offset, e.offset + e.length)] = e.custom_emoji_id;
+  }
+  return found;
+}
+
+/** Text of a pressed reply button without its leading emoji (premium buttons drop it). */
+export const plain = t => String(t || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
 
 export const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
 export const btn = (text, data) => ({ text, callback_data: data });

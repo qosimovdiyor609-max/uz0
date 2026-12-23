@@ -240,3 +240,23 @@ test('anketa, support, anonim, donat, autoreply, giveaway', async () => {
   await handleChild('200000002', msg(owner, '1'));
   assert.match(last(), /G‘oliblar/);
 });
+
+test('premium emoji: admin uploads, texts and buttons use them, menu still works', async () => {
+  const admin = user(1);
+  await handleMain(msg(admin, '/admin'), BASE);
+  await handleMain(cb(admin, 'a:pemoji'), BASE);
+  await handleMain(msg(admin, '🤖➕', { entities: [
+    { type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '111' },
+    { type: 'custom_emoji', offset: 2, length: 1, custom_emoji_id: '222' }] }), BASE);
+  assert.match(last(), /2 ta premium emoji/);
+  calls = [];
+  const u = user(50);
+  await handleMain(msg(u, '/start'), BASE);
+  const sent = calls.find(c => c.method === 'sendMessage' && c.params.chat_id === 50);
+  assert.match(sent.params.text, /<tg-emoji emoji-id="111">🤖<\/tg-emoji>/);
+  const first = sent.params.reply_markup.keyboard[0][0];
+  assert.equal(first.icon_custom_emoji_id, '222');
+  assert.equal(first.text, 'Bot yaratish');
+  await handleMain(msg(u, 'Bot yaratish'), BASE); // pressed premium button (no emoji in text)
+  assert.match(last(), /Shablonni tanlang/);
+});
