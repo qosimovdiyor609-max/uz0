@@ -189,23 +189,6 @@
     } catch (error) { answer.textContent = error.message; }
     finally { submit.disabled = false; pick.disabled = false; clear.disabled = false; }
   });
-  // Messages sent from the walking robotcha also appear in this chat.
-  window.uz0AppendChat = (mine, reply) => {
-    const history = chat.querySelector('#agent-chat-history');
-    for (const [author, value] of [['Siz 🤖', mine], ['uz0', reply]]) {
-      const row = document.createElement('li');
-      const title = document.createElement('strong');
-      const body = document.createElement('p');
-      title.textContent = author;
-      body.textContent = value;
-      row.append(title, body);
-      history.append(row);
-    }
-    while (history.childElementCount > 24) history.firstElementChild.remove();
-    history.hidden = false;
-    $('#agent-chat-empty').hidden = true;
-    history.parentElement.scrollTop = history.parentElement.scrollHeight;
-  };
   const status = document.querySelector('#live-status');
   const stage = document.querySelector('#assistant-stage');
   const toggle = document.querySelector('#live-toggle');

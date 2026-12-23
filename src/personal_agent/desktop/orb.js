@@ -125,26 +125,6 @@
   button.addEventListener('click', () => apply(root.dataset.avatar === 'orb' ? 'robot' : 'orb'));
   const anchor = document.querySelector('#live-float');
   if (anchor) anchor.before(button);
-  // Walking desktop robotcha on/off.
-  const pet = document.createElement('button');
-  pet.type = 'button';
-  pet.className = 'button';
-  pet.id = 'pet-toggle';
-  pet.textContent = 'Robotcha';
-  async function petCall(action) {
-    try {
-      const reply = await window.pywebview.api.invoke(action, {});
-      if (reply && reply.ok) {
-        pet.textContent = reply.result.enabled ? 'Robotcha: yoniq' : 'Robotcha: o‘chiq';
-        pet.setAttribute('aria-pressed', String(!!reply.result.enabled));
-      }
-    } catch {}
-  }
-  pet.addEventListener('click', () => petCall('pet-toggle'));
-  button.after(pet);
-  window.addEventListener('pywebviewready', () => petCall('pet-status'));
-  if (window.pywebview && window.pywebview.api) petCall('pet-status');
-  setInterval(() => window.pywebview && window.pywebview.api && petCall('pet-status'), 5000);
   let saved = 'orb';
   try { saved = localStorage.getItem(KEY) || 'orb'; } catch {}
   apply(saved);

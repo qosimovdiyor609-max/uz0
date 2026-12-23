@@ -50,7 +50,6 @@ class DesktopApi:
         self._cameras = DesktopCameras(self._home)
         self._live = DesktopLive(self._rpc, cameras=self._cameras)
         self._camera_games = None
-        self._pet = None
 
     def _telegram_for_subagents(self):
         from .subagent_telegram import SubagentTelegram
@@ -283,14 +282,6 @@ class DesktopApi:
     def invoke(self, action, args=None):
         args = args or {}
         try:
-            if action in ('pet-toggle', 'pet-status'):
-                from .desktop_pet import DesktopPet, enabled
-                with self._lock:
-                    if self._pet is None:
-                        self._pet = DesktopPet(self)
-                if action == 'pet-status':
-                    return {'ok': True, 'result': {'enabled': self._pet.window is not None and enabled(self._home)}}
-                return {'ok': True, 'result': self._pet.toggle()}
             if action == 'trend-radar':
                 from .trend_radar import TrendRadar
                 with self._lock:
@@ -697,13 +688,6 @@ def main():
     window = webview.create_window('uz0', url=str(ui), js_api=api,
         width=1440, height=940, min_size=(245, 215), background_color='#080C15', text_select=True)
     api._window = window
-    from .desktop_pet import DesktopPet, enabled as pet_enabled
-    api._pet = DesktopPet(api)
-    if pet_enabled(api._home):
-        try:
-            api._pet.open_window()
-        except Exception:
-            pass
     api.start_linked_telegram()
     closed = threading.Event()
     if sys.platform == 'win32':
@@ -716,7 +700,7 @@ def main():
                 activate_window(APP_HOME, only_if_hidden=True)
 
         window.events.loaded += ensure_visible
-    window.events.closed += lambda: (closed.set(), api._pet.close())
+    window.events.closed += lambda: closed.set()
     window.events.closing += lambda: not (api._operation and api._operation.get('phase') not in ('done', 'error'))
     def focus_listener():
         last = last_focus
