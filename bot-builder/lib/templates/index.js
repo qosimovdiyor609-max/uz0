@@ -7,6 +7,16 @@ import quiz from './quiz.js';
 import autoreply from './autoreply.js';
 import giveaway from './giveaway.js';
 import referal from './referal.js';
+import { restoran, bron, elon, kurs, promokod } from './commerce.js';
+import { fayl, vakansiya, sorovnoma, iqtibos, lugat, jadval } from './content.js';
+import { anonchat, bonus, fol, valyuta, qr, aichat, davomat } from './fun.js';
 
-export const TEMPLATES = [shop, kino, anketa, support, anonim, donat, quiz, autoreply, giveaway, referal];
+// Order = order in the template picker.
+export const TEMPLATES = [
+  shop, restoran, bron, kurs, elon, promokod,
+  kino, fayl, aichat, quiz, lugat, jadval,
+  anketa, support, anonim, vakansiya, davomat, autoreply,
+  donat, referal, giveaway, sorovnoma, bonus, anonchat,
+  valyuta, qr, iqtibos, fol,
+];
 export const byId = Object.fromEntries(TEMPLATES.map(t => [t.id, t]));

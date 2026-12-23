@@ -78,6 +78,7 @@ function mem([cmd, key, ...a]) {
     case 'SMEMBERS': return [...(live(key) || [])];
     case 'SCARD': return (live(key) || new Set()).size;
     case 'SISMEMBER': return (live(key) || new Set()).has(a[0]) ? 1 : 0;
+    case 'SPOP': { const s = live(key); if (!s || !s.size) return null; const v = [...s][0]; s.delete(v); return v; }
     case 'SRANDMEMBER': {
       const all = [...(live(key) || [])];
       const n = Math.min(Number(a[0] || 1), all.length);

@@ -96,7 +96,7 @@ async function welcome(ctx, cfg) {
 }
 
 // ---------- user side ----------
-const PAGE = 6;
+const PAGE = 7;
 async function templateList(ctx, page) {
   const slice = TEMPLATES.slice(page * PAGE, page * PAGE + PAGE);
   const nav = [];
