@@ -203,7 +203,7 @@ test('anketa, support, anonim, donat, autoreply, giveaway', async () => {
   await handleChild('200000002', msg(p, '📝 Ariza topshirish'));
   await handleChild('200000002', msg(p, 'Vali Valiyev'));
   await handleChild('200000002', msg(p, '20'));
-  await handleChild('200000002', msg(p, '+998900000000'));
+  await handleChild('200000002', msg(p, '+998901234567'));
   assert.ok(calls.some(c => c.method === 'sendMessage' && String(c.params.chat_id) === '2' && /Yangi ariza #1/.test(c.params.text) && /Vali Valiyev/.test(c.params.text)));
 
   for (const tpl of ['support', 'anonim']) {
