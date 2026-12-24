@@ -260,3 +260,33 @@ test('premium emoji: admin uploads, texts and buttons use them, menu still works
   await handleMain(msg(u, 'Bot yaratish'), BASE); // pressed premium button (no emoji in text)
   assert.match(last(), /Shablonni tanlang/);
 });
+
+test('channel: admin links it, new bots and reviews are posted without owner username or token', async () => {
+  const admin = user(1);
+  await handleMain(cb(admin, 'a:chanset'), BASE);
+  await handleMain(msg(admin, '@kanal'), BASE);
+  assert.match(texts().join('\n'), /Kanal ulandi/);
+  const u = user(7, 'Ali');
+  await handleMain(msg(u, '/start'), BASE);
+  await handleMain(cb(u, 'm:tpl:shop'), BASE);
+  calls = [];
+  await handleMain(msg(u, CHILD), BASE);
+  const post = calls.find(c => c.method === 'sendMessage' && c.params.chat_id === -1001);
+  assert.ok(post, 'new bot posted to channel');
+  assert.match(post.params.text, /test_shop_bot/);
+  assert.match(post.params.text, /Ali/);
+  assert.ok(!post.params.text.includes('user7') && !post.params.text.includes('CHILDCHILD'));
+  calls = [];
+  await handleMain(msg(u, '⭐ Fikr qoldirish'), BASE);
+  await handleMain(cb(u, 'm:rate:5'), BASE);
+  await handleMain(msg(u, 'Zo‘r bot!'), BASE);
+  const rev = calls.find(c => c.method === 'sendMessage' && c.params.chat_id === -1001);
+  assert.match(rev.params.text, /⭐⭐⭐⭐⭐[\s\S]*Zo‘r bot/);
+  assert.ok(!rev.params.text.includes('user7'));
+  const toAdmin = calls.find(c => c.method === 'sendMessage' && String(c.params.chat_id) === '1');
+  assert.match(toAdmin.params.text, /user7/);
+  await handleMain(msg(u, '⭐ Fikr qoldirish'), BASE);
+  assert.match(last(), /12 soatdan/);
+  await handleMain(cb(admin, 'a:revs'), BASE);
+  assert.match(last(), /o‘rtacha 5\.0/);
+});
