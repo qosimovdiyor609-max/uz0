@@ -16,9 +16,14 @@ export async function handleChild(botId, update) {
   if (!bot) return;
   const token = decrypt(bot.tok);
   const ctx = new Ctx({ token, scope: botId, update, bot, me: { id: Number(botId), username: bot.username } });
-  if (!ctx.from || (!ctx.isPrivate && !ctx.cb)) return;
   const tpl = byId[bot.tpl];
   if (!tpl) return;
+  // Group / supergroup messages go to templates that work in groups (moderator, birthdays…).
+  if (ctx.msg && !ctx.isPrivate && !ctx.cb) {
+    if (tpl.onGroup && !bot.blocked && !bot.paused) await tpl.onGroup(ctx);
+    return;
+  }
+  if (!ctx.from) return;
 
   if (bot.blocked) {
     if (ctx.text.startsWith('/start')) await ctx.send('⛔ Bu bot vaqtincha bloklangan.');
@@ -80,7 +85,8 @@ async function sendStart(ctx, tpl) {
   const cfg = await ctx.cfg();
   let text = startText(cfg, ctx, tpl.startText) + (await footer(ctx));
   if (ctx.isOwner) text += '\n\n⚙️ Siz bot egasisiz: boshqaruv uchun /admin';
-  return ctx.send(text, tpl.menu || { reply_markup: { remove_keyboard: true } });
+  const extra = tpl.onStartExtra ? await tpl.onStartExtra(ctx) : null;
+  return ctx.send(text, extra || tpl.menu || { reply_markup: { remove_keyboard: true } });
 }
 
 export { kb, btn };

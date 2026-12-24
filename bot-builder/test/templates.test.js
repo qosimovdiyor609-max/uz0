@@ -128,3 +128,54 @@ test('poll voting once and attendance', async () => {
   await C(owner, cb(owner, 't:today'));
   assert.match(last(), /Ali Valiyev: \d\d:\d\d/);
 });
+
+const gmsg = (from, text, extra = {}) => ({ message: { message_id: ++mid, from, chat: { id: -100555, type: 'supergroup' }, text, ...extra } });
+
+test('moderator: deletes links, welcomes, warns to mute', async () => {
+  await useTemplate('moderator');
+  transport.call = (orig => async (token, method, params) => {
+    if (method === 'getChatMember' && params.chat_id === -100555) return { ok: true, result: { status: params.user_id === 9 ? 'administrator' : 'member' } };
+    return orig(token, method, params);
+  })(transport.call);
+  calls = [];
+  const spam = user(70);
+  await C(spam, gmsg(spam, 'Kanalimga obuna bo‘ling t.me/reklama'));
+  assert.ok(calls.some(c => c.method === 'deleteMessage'), 'link deleted');
+  await C(spam, gmsg(spam, '', { new_chat_members: [{ id: 71, first_name: 'Vali' }] }));
+  assert.ok(texts().some(t => /Xush kelibsiz/.test(t)));
+  const admin = user(9);
+  for (let i = 0; i < 3; i++) await C(admin, gmsg(admin, '/warn', { reply_to_message: { message_id: 1, from: { id: 70, first_name: 'S' } } }));
+  assert.ok(calls.some(c => c.method === 'restrictChatMember' && c.params.user_id === 70));
+});
+
+test('navbat: tickets and calling next; taxi order taken once; faq button', async () => {
+  await useTemplate('navbat');
+  const a = user(80), b = user(81);
+  await C(a, '🎫 Navbat olish'); assert.match(last(), /№1/);
+  await C(b, '🎫 Navbat olish'); assert.match(last(), /№2[\s\S]*Oldingizda: 1/);
+  await C(owner, cb(owner, 't:next'));
+  assert.ok(calls.some(c => c.method === 'sendMessage' && c.params.chat_id === '80' && /navbatingiz keldi/.test(c.params.text)));
+
+  await handleMain(cb(owner, 'm:settpl:200000002.taxi'), BASE);
+  await C(a, '🚕 Buyurtma berish');
+  await C(a, msg(a, '', { location: { latitude: 41.3, longitude: 69.2 } }));
+  await C(a, 'Chorsu bozori');
+  await C(a, msg(a, '', { contact: { phone_number: '+998901234567' } }));
+  assert.match(last(), /Buyurtma #1 qabul qilindi/);
+  const d1 = user(90), d2 = user(91);
+  await C(d1, cb(d1, 'u:take:1'));
+  assert.ok(calls.some(c => c.method === 'sendMessage' && c.params.chat_id === '80' && /haydovchi topildi/.test(c.params.text)));
+  calls = [];
+  await C(d2, cb(d2, 'u:take:1'));
+  assert.ok(calls.some(c => c.method === 'answerCallbackQuery' && /boshqa haydovchi/.test(c.params.text)));
+
+  await handleMain(cb(owner, 'm:settpl:200000002.faq'), BASE);
+  await C(owner, cb(owner, 't:add'));
+  await C(owner, '💰 Narxlar');
+  await C(owner, 'Narxlar 10 000 so‘mdan');
+  await C(a, '/start');
+  const start = calls.filter(c => c.method === 'sendMessage').at(-1);
+  assert.equal(start.params.reply_markup.keyboard[0][0].text, '💰 Narxlar');
+  await C(a, '💰 Narxlar');
+  assert.match(last(), /10 000/);
+});
