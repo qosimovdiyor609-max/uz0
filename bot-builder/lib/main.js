@@ -4,10 +4,13 @@ import { tg, encrypt, decrypt, hookSecret, maskToken, esc, looksLikeToken, sendF
 import { Ctx, kb, btn, urlBtn, replyKb, touchUser, checkSubscription, userLabel, stats, extractPremium, plain } from './core.js';
 import { adminHome, adminCallback, adminInput, startText } from './admin.js';
 import { TEMPLATES, byId } from './templates/index.js';
+import { t, LANGS, menuAction, getLang, setLang, tplText } from './i18n.js';
 
 export const MAX_BOTS = 5;
-const MENU = replyKb([['➕ Bot yaratish', '🤖 Botlarim'], ['⭐ Fikr qoldirish', '💝 Qo‘llab-quvvatlash'], ['🆘 Yordam']]);
-const MENU_WORDS = ['Bot yaratish', 'Botlarim', 'Fikr qoldirish', 'Qo‘llab-quvvatlash', 'Yordam'];
+const menu = ctx => replyKb(t(ctx.lang, 'menu'));
+const L = (ctx, key, vars) => t(ctx.lang, key, vars);
+const guessLang = code => (/^(ru|uk|be|kk|ky)/.test(code || '') ? 'ru' : /^uz/.test(code || '') || !code ? 'uz' : 'en');
+const langKb = () => kb([Object.entries(LANGS).map(([k, v]) => btn(v, 'm:lang:' + k))]);
 const support = cfg => (cfg.support || process.env.SUPPORT_USERNAME || 'Diyorbek_Qsv').replace(/^@/, '');
 
 export async function handleMain(update, base) {
@@ -22,9 +25,11 @@ export async function handleMain(update, base) {
   if (!ctx.from || (!ctx.isPrivate && !ctx.cb)) return;
   ctx.base = base;
   ctx.pemoji = cfg.pemoji || null;
+  const savedLang = ctx.from ? await getLang(ctx.uid) : null;
+  ctx.lang = savedLang || guessLang(ctx.from?.language_code);
 
   if (!ctx.isOwner && await r('SISMEMBER', 'blocked', ctx.uid)) {
-    if (!ctx.cb) await ctx.send('⛔ Siz bloklangansiz. Savol bo‘lsa: @' + support(cfg));
+    if (!ctx.cb) await ctx.send(L(ctx, 'blocked', { sup: support(cfg) }));
     return;
   }
 
@@ -46,6 +51,14 @@ export async function handleMain(update, base) {
       if (!(await adminCallback(ctx, action, arg, home))) await superCallback(ctx, action, arg, home);
       return ctx.answer();
     }
+    if (kind === 'm' && action === 'lang' && LANGS[arg]) {
+      await setLang(ctx.uid, arg);
+      ctx.lang = arg;
+      await ctx.answer(L(ctx, 'langSet'));
+      await ctx.callSafe('deleteMessage', { chat_id: ctx.chatId, message_id: ctx.msg.message_id });
+      if (!(await checkSubscription(ctx))) return;
+      return welcome(ctx, cfg);
+    }
     if (kind === 'm') {
       if (!(await checkSubscription(ctx))) return ctx.answer();
       await userCallback(ctx, action, arg);
@@ -65,6 +78,7 @@ export async function handleMain(update, base) {
   if (ctx.text === '/admin' && ctx.isOwner) { await ctx.clearState(); return home(); }
   if (ctx.text.startsWith('/start')) {
     await ctx.clearState();
+    if (!savedLang) return ctx.send(t('uz', 'pick'), langKb());
     if (!(await checkSubscription(ctx))) return;
     return welcome(ctx, cfg);
   }
@@ -77,28 +91,30 @@ export async function handleMain(update, base) {
   if (!(await checkSubscription(ctx))) return;
 
   if (looksLikeToken(ctx.text)) return createBot(ctx, st?.step === 'm:token' ? st.data.tpl : null);
-  if (st?.step === 'm:token') return ctx.send('Bu token emas. @BotFather bergan tokenni to‘liq nusxalab yuboring.');
-  if (st?.step === 'm:review' && !MENU_WORDS.includes(plain(ctx.text))) {
-    if (!ctx.text) return ctx.send('Fikringizni matn ko‘rinishida yozing ✍️');
+  const action = menuAction(ctx.text);
+  if (st?.step === 'm:token' && !action) return ctx.send(L(ctx, 'notToken'));
+  if (st?.step === 'm:review' && !action) {
+    if (!ctx.text) return ctx.send(L(ctx, 'revText'));
     return submitReview(ctx, cfg, st.data.stars, ctx.text);
   }
 
-  switch (plain(ctx.text)) {
-    case 'Bot yaratish': return templateList(ctx, 0);
-    case 'Botlarim': return myBots(ctx);
-    case 'Qo‘llab-quvvatlash': return donate(ctx, cfg);
-    case 'Fikr qoldirish': return reviewStart(ctx);
-    case 'Yordam': return help(ctx, cfg);
-    default: return ctx.send('Quyidagi tugmalardan foydalaning 👇', MENU);
+  if (action && st) await ctx.clearState();
+  switch (action) {
+    case 'create': return templateList(ctx, 0);
+    case 'my': return myBots(ctx);
+    case 'donate': return donate(ctx, cfg);
+    case 'review': return reviewStart(ctx);
+    case 'help': return help(ctx, cfg);
+    case 'lang': return ctx.send(t('uz', 'pick'), langKb());
+    default: return ctx.send(L(ctx, 'useButtons'), menu(ctx));
   }
 }
 
 async function welcome(ctx, cfg) {
-  const fallback = 'Assalomu alaykum, {name}! 🤖\n\nBu bot orqali <b>bepul</b> va <b>dasturlashsiz</b> o‘z Telegram botingizni ' +
-    '1 daqiqada yaratasiz: do‘kon, kino, anketa, test, konkurs va boshqalar.\n\n«➕ Bot yaratish» ni bosing 👇';
-  let text = startText(cfg, ctx, fallback);
+  const fallback = t(ctx.lang, 'welcome');
+  let text = ctx.lang === 'uz' ? startText(cfg, ctx, fallback) : startText({}, ctx, fallback);
   if (ctx.isOwner) text += '\n\n👑 Admin panel: /admin';
-  return ctx.send(text, MENU);
+  return ctx.send(text, menu(ctx));
 }
 
 // ---------- user side ----------
@@ -108,30 +124,28 @@ async function templateList(ctx, page) {
   const nav = [];
   if (page > 0) nav.push(btn('⬅️', 'm:tpls:' + (page - 1)));
   if ((page + 1) * PAGE < TEMPLATES.length) nav.push(btn('➡️', 'm:tpls:' + (page + 1)));
-  return ctx.edit('🧩 <b>Shablonni tanlang</b>\n\n' + slice.map(t => `${t.emoji} <b>${esc(t.title)}</b> — ${esc(t.desc)}`).join('\n\n'), kb([
-    ...slice.map(t => [btn(`${t.emoji} ${t.title}`, 'm:tpl:' + t.id)]),
+  const tx = x => tplText(x, ctx.lang);
+  return ctx.edit(L(ctx, 'pickTpl') + '\n\n' + slice.map(x => `${x.emoji} <b>${esc(tx(x).title)}</b> — ${esc(tx(x).desc)}`).join('\n\n'), kb([
+    ...slice.map(x => [btn(`${x.emoji} ${tx(x).title}`, 'm:tpl:' + x.id)]),
     ...(nav.length ? [nav] : []),
   ]));
 }
 
-const TOKEN_HELP = '🔑 Endi bot tokenini yuboring:\n\n' +
-  '1. @BotFather ga kiring va <code>/newbot</code> yozing\n2. Botga nom va @username bering\n' +
-  '3. BotFather bergan tokenni (<code>123456789:AA...</code>) nusxalab shu yerga yuboring.\n\n' +
-  '🔒 Token serverda shifrlangan holda saqlanadi, xabaringiz chatdan o‘chiriladi.';
 
 async function userCallback(ctx, action, arg) {
   if (action === 'tpls') return templateList(ctx, Number(arg) || 0);
   if (action === 'tpl') {
-    const t = byId[arg];
-    if (!t) return;
-    await ctx.setState('m:token', { tpl: t.id });
-    return ctx.edit(`${t.emoji} <b>${esc(t.title)}</b>\n${esc(t.desc)}\n\n${TOKEN_HELP}`, kb([
-      [urlBtn('🤖 @BotFather ni ochish', 'https://t.me/BotFather')], [btn('⬅️ Boshqa shablon', 'm:tpls:0')]]));
+    const tp = byId[arg];
+    if (!tp) return;
+    const tx = tplText(tp, ctx.lang);
+    await ctx.setState('m:token', { tpl: tp.id });
+    return ctx.edit(`${tp.emoji} <b>${esc(tx.title)}</b>\n${esc(tx.desc)}\n\n${L(ctx, 'tokenHelp')}`, kb([
+      [urlBtn(L(ctx, 'openBotFather'), 'https://t.me/BotFather')], [btn(L(ctx, 'otherTpl'), 'm:tpls:0')]]));
   }
   if (action === 'rate') {
     const stars = Math.min(5, Math.max(1, Number(arg) || 5));
     await ctx.setState('m:review', { stars });
-    return ctx.edit(`${'⭐'.repeat(stars)}\n\n✍️ Endi fikringizni yozing (nima yoqdi, nima yetishmayapti):`, kb([[btn('⏭ Izohsiz yuborish', 'm:revskip')]]));
+    return ctx.edit(`${'⭐'.repeat(stars)}\n\n${L(ctx, 'writeRev')}`, kb([[btn(L(ctx, 'skip'), 'm:revskip')]]));
   }
   if (action === 'revskip') {
     const st = await ctx.state();
@@ -148,16 +162,16 @@ async function userCallback(ctx, action, arg) {
     return botCard(ctx, bot.id);
   }
   if (action === 'tpl2') {
-    return ctx.edit('Yangi shablonni tanlang (bot ma’lumotlari saqlanadi):', kb([
-      ...TEMPLATES.map(t => [btn(`${t.emoji} ${t.title}`, `m:settpl:${bot.id}.${t.id}`)]), [btn('⬅️ Orqaga', 'm:my:' + bot.id)]]));
+    return ctx.edit(L(ctx, 'newTpl'), kb([
+      ...TEMPLATES.map(x => [btn(`${x.emoji} ${tplText(x, ctx.lang).title}`, `m:settpl:${bot.id}.${x.id}`)]), [btn(L(ctx, 'back'), 'm:my:' + bot.id)]]));
   }
   if (action === 'del') {
-    return ctx.edit(`🗑 @${esc(bot.username)} ni o‘chirasizmi? Barcha ma’lumotlari ham o‘chadi.`, kb([
-      [btn('✅ Ha, o‘chir', 'm:del2:' + bot.id), btn('❌ Yo‘q', 'm:my:' + bot.id)]]));
+    return ctx.edit(L(ctx, 'delAsk', { u: esc(bot.username) }), kb([
+      [btn(L(ctx, 'yesDel'), 'm:del2:' + bot.id), btn(L(ctx, 'no'), 'm:my:' + bot.id)]]));
   }
   if (action === 'del2') {
     await deleteBot(bot);
-    return ctx.edit(`🗑 @${esc(bot.username)} o‘chirildi.`);
+    return ctx.edit(L(ctx, 'deleted', { u: esc(bot.username) }));
   }
 }
 
@@ -180,21 +194,20 @@ async function ownedBot(ctx, arg) {
 async function myBots(ctx) {
   const ids = (await r('SMEMBERS', `owner:${ctx.uid}:bots`)) || [];
   const bots = (await Promise.all(ids.map(id => getJ('bot:' + id)))).filter(Boolean);
-  if (!bots.length) return ctx.edit('Sizda hali bot yo‘q. «➕ Bot yaratish» ni bosing.');
-  return ctx.edit(`🤖 <b>Botlaringiz</b> (${bots.length}/${MAX_BOTS}):`, kb(bots.map(b =>
-    [btn(`${b.blocked ? '⛔' : b.paused ? '⏸' : '✅'} @${b.username} — ${byId[b.tpl]?.title || b.tpl}`, 'm:my:' + b.id)])));
+  if (!bots.length) return ctx.edit(L(ctx, 'noBots'));
+  return ctx.edit(L(ctx, 'myBots', { n: bots.length, max: MAX_BOTS }), kb(bots.map(b =>
+    [btn(`${b.blocked ? '⛔' : b.paused ? '⏸' : '✅'} @${b.username} — ${tplText(byId[b.tpl], ctx.lang).title || b.tpl}`, 'm:my:' + b.id)])));
 }
 
 async function botCard(ctx, id) {
   const bot = await getJ('bot:' + id);
   if (!bot || (String(bot.owner) !== ctx.uid && !ctx.isOwner)) return;
   const users = await r('SCARD', `b:${id}:users`);
-  const status = bot.blocked ? '⛔ Bloklangan' : bot.paused ? '⏸ To‘xtatilgan' : '✅ Ishlayapti';
-  return ctx.edit(`🤖 <b>@${esc(bot.username)}</b>\n🧩 Shablon: ${esc(byId[bot.tpl]?.title || bot.tpl)}\n👥 Foydalanuvchilar: ${users}\n` +
-    `📶 Holat: ${status}\n\n⚙️ Botni sozlash: botingizga kirib <b>/admin</b> yozing.\n🔑 Tokenni yangilash: yangi tokenni shu yerga yuboring.`, kb([
-    [urlBtn('↗️ Botni ochish', `https://t.me/${bot.username}`)],
-    [btn(bot.paused ? '▶️ Yoqish' : '⏸ To‘xtatish', 'm:pause:' + id), btn('🧩 Shablonni almashtirish', 'm:tpl2:' + id)],
-    [btn('🗑 O‘chirish', 'm:del:' + id), btn('⬅️ Botlarim', 'm:mylist')],
+  const status = L(ctx, bot.blocked ? 'st_block' : bot.paused ? 'st_pause' : 'st_on');
+  return ctx.edit(L(ctx, 'card', { u: esc(bot.username), tpl: esc(tplText(byId[bot.tpl], ctx.lang).title || bot.tpl), users, st: status }), kb([
+    [urlBtn(L(ctx, 'openBot'), `https://t.me/${bot.username}`)],
+    [btn(L(ctx, bot.paused ? 'resume' : 'pause'), 'm:pause:' + id), btn(L(ctx, 'changeTpl'), 'm:tpl2:' + id)],
+    [btn(L(ctx, 'del'), 'm:del:' + id), btn(L(ctx, 'backBots'), 'm:mylist')],
   ]));
 }
 
@@ -203,23 +216,23 @@ async function createBot(ctx, tplId) {
   await ctx.callSafe('deleteMessage', { chat_id: ctx.chatId, message_id: ctx.update.message.message_id });
   let me;
   try { me = await tg(token, 'getMe'); } catch {
-    return ctx.send('❌ Token noto‘g‘ri yoki bekor qilingan. @BotFather dan yangisini olib yuboring.');
+    return ctx.send(L(ctx, 'badToken'));
   }
   const id = String(me.id);
-  if (Number(id) === Number(ctx.me.id)) return ctx.send('❌ Bu tokenni ishlatib bo‘lmaydi.');
+  if (Number(id) === Number(ctx.me.id)) return ctx.send(L(ctx, 'cantUse'));
   const existing = await getJ('bot:' + id);
-  if (existing && String(existing.owner) !== ctx.uid) return ctx.send('❌ Bu bot boshqa foydalanuvchiga ulangan.');
+  if (existing && String(existing.owner) !== ctx.uid) return ctx.send(L(ctx, 'taken'));
   if (!existing) {
-    if (!tplId) return ctx.send('Avval «➕ Bot yaratish» orqali shablonni tanlang, keyin tokenni yuboring.', MENU);
+    if (!tplId) return ctx.send(L(ctx, 'tplFirst'), menu(ctx));
     const count = await r('SCARD', `owner:${ctx.uid}:bots`);
-    if (count >= MAX_BOTS && !ctx.isOwner) return ctx.send(`❌ Bitta foydalanuvchi ko‘pi bilan ${MAX_BOTS} ta bot yarata oladi.`);
+    if (count >= MAX_BOTS && !ctx.isOwner) return ctx.send(L(ctx, 'limit', { n: MAX_BOTS }));
   }
   const url = `${ctx.base}/api/bot?id=${id}`;
   try {
     await tg(token, 'setWebhook', { url, secret_token: hookSecret(id), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
     await tg(token, 'setMyCommands', { commands: [{ command: 'start', description: 'Boshlash' }] }).catch(() => {});
   } catch (e) {
-    return ctx.send('❌ Botni ulab bo‘lmadi: ' + esc(e.message));
+    return ctx.send(L(ctx, 'hookFail', { e: esc(e.message) }));
   }
   const bot = {
     ...(existing || {}), id, username: me.username, name: me.first_name, owner: ctx.uid,
@@ -238,8 +251,8 @@ async function createBot(ctx, tplId) {
       text: `${existing ? '🔄 Token yangilandi' : '🆕 Yangi bot'}: @${esc(me.username)} (${esc(tpl?.title)})\n👤 ${userLabel(ctx.uid, { n: ctx.from.first_name, u: ctx.from.username })}`,
     });
   }
-  return ctx.send(`✅ <b>${existing ? 'Token yangilandi' : 'Botingiz tayyor!'}</b>\n\n🤖 @${esc(me.username)}\n🧩 ${esc(tpl?.title)}\n\n` +
-    `Botingizga kirib <b>/start</b>, so‘ng <b>/admin</b> yozing — u yerdan sozlaysiz.`, kb([[urlBtn('↗️ Botni ochish', `https://t.me/${me.username}`)]]));
+  return ctx.send(`${L(ctx, existing ? 'tokenUpd' : 'ready')}\n\n🤖 @${esc(me.username)}\n🧩 ${esc(tplText(tpl, ctx.lang).title)}\n\n` +
+    L(ctx, 'readyHint'), kb([[urlBtn(L(ctx, 'openBot'), `https://t.me/${me.username}`)]]));
 }
 
 export async function deleteBot(bot) {
@@ -250,16 +263,12 @@ export async function deleteBot(bot) {
 
 async function donate(ctx, cfg) {
   const d = cfg.donate || {};
-  if (!d.on || !d.card) return ctx.send(`💝 Loyihani qo‘llab-quvvatlash bo‘yicha: @${support(cfg)}`);
-  return ctx.send('💝 <b>Loyihani qo‘llab-quvvatlash</b>\n\nBot bepul va shunday qoladi. Xohlasangiz, rivojlanishiga hissa qo‘shishingiz mumkin — bu majburiy emas 🙏\n\n' +
-    `💳 <code>${esc(d.card)}</code>\n👤 ${esc(d.name || '')}\n\nSavol bo‘lsa: @${support(cfg)}`);
+  if (!d.on || !d.card) return ctx.send(L(ctx, 'donNone', { sup: support(cfg) }));
+  return ctx.send(L(ctx, 'don', { card: esc(d.card), name: esc(d.name || ''), sup: support(cfg) }));
 }
 
 function help(ctx, cfg) {
-  return ctx.send('🆘 <b>Yordam</b>\n\n1. «➕ Bot yaratish» → shablon tanlang\n2. @BotFather da bot oching va tokenni yuboring\n' +
-    '3. Botingizga kirib <b>/admin</b> — sozlamalar, hammaga xabar, majburiy obuna\n\n' +
-    '📜 Qoidalar: firibgarlik, spam, ruxsatsiz kontent (kino/musiqa qaroqchiligi) va noqonuniy narsalar uchun botlar bloklanadi.\n' +
-    `🔒 Tokenlar serverda shifrlangan holda saqlanadi.\n\n👤 Murojaat: @${support(cfg)}`);
+  return ctx.send(L(ctx, 'help', { sup: support(cfg) }));
 }
 
 // ---------- super admin ----------
@@ -516,8 +525,8 @@ async function announceBot(ctx, bot, tpl) {
 }
 
 async function reviewStart(ctx) {
-  if (!ctx.isOwner && await r('GET', 'rev:last:' + ctx.uid)) return ctx.send('🙏 Fikringiz uchun rahmat! Keyingi fikrni 12 soatdan keyin qoldirishingiz mumkin.');
-  return ctx.send('⭐ <b>Botimizni baholang</b>\n\nQancha yulduz berasiz?', kb([[1, 2, 3, 4, 5].map(n => btn(n + '⭐', 'm:rate:' + n))]));
+  if (!ctx.isOwner && await r('GET', 'rev:last:' + ctx.uid)) return ctx.send(L(ctx, 'rateWait'));
+  return ctx.send(L(ctx, 'rate'), kb([[1, 2, 3, 4, 5].map(n => btn(n + '⭐', 'm:rate:' + n))]));
 }
 
 async function submitReview(ctx, cfg, stars, text) {
@@ -540,7 +549,7 @@ async function submitReview(ctx, cfg, stars, text) {
       ...(v.post ? kb([[btn('🗑 Kanaldan o‘chirish', 'a:revdel:' + id)]]) : {}),
     });
   }
-  return ctx.send('✅ Rahmat! Fikringiz qabul qilindi 🙏', MENU);
+  return ctx.send(L(ctx, 'revThanks'), menu(ctx));
 }
 
 const csv = rows => '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');

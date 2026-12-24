@@ -40,6 +40,8 @@ beforeEach(() => { _memReset(); calls = []; memberStatus = 'member'; });
 test('user creates a shop bot and the token is stored encrypted', async () => {
   const u = user(2);
   await handleMain(msg(u, '/start'), BASE);
+  assert.match(last(), /Tilni tanlang/);
+  await handleMain(cb(u, 'm:lang:uz'), BASE);
   assert.match(last(), /Bot yaratish/);
   await handleMain(msg(u, '➕ Bot yaratish'), BASE);
   assert.match(last(), /Shablonni tanlang/);
@@ -252,7 +254,8 @@ test('premium emoji: admin uploads, texts and buttons use them, menu still works
   calls = [];
   const u = user(50);
   await handleMain(msg(u, '/start'), BASE);
-  const sent = calls.find(c => c.method === 'sendMessage' && c.params.chat_id === 50);
+  await handleMain(cb(u, 'm:lang:uz'), BASE);
+  const sent = calls.filter(c => c.method === 'sendMessage' && c.params.chat_id === 50).at(-1);
   assert.match(sent.params.text, /<tg-emoji emoji-id="111">🤖<\/tg-emoji>/);
   const first = sent.params.reply_markup.keyboard[0][0];
   assert.equal(first.icon_custom_emoji_id, '222');
@@ -289,4 +292,21 @@ test('channel: admin links it, new bots and reviews are posted without owner use
   assert.match(last(), /12 soatdan/);
   await handleMain(cb(admin, 'a:revs'), BASE);
   assert.match(last(), /o‘rtacha 5\.0/);
+});
+
+test('language: russian user gets russian menu, templates and token help', async () => {
+  const u = user(60);
+  await handleMain(msg(u, '/start'), BASE);
+  await handleMain(cb(u, 'm:lang:ru'), BASE);
+  assert.match(last(), /Создать бота/);
+  await handleMain(msg(u, '➕ Создать бота'), BASE);
+  assert.match(last(), /Выберите шаблон[\s\S]*Магазин/);
+  await handleMain(cb(u, 'm:tpl:shop'), BASE);
+  assert.match(last(), /отправьте токен/);
+  await handleMain(msg(u, '🌐 Язык'), BASE);
+  await handleMain(cb(u, 'm:lang:en'), BASE);
+  await handleMain(msg(u, '🆘 Help'), BASE);
+  assert.match(last(), /Help/);
+  await handleMain(msg(u, 'salom'), BASE);
+  assert.match(last(), /Use the buttons/);
 });
