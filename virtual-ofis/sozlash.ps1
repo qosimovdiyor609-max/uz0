@@ -38,6 +38,7 @@ if ($envList -notmatch 'KV_REST_API_URL|UPSTASH_REDIS_REST_URL') {
     $kvUrl = From-EnvFile $tmp 'KV_REST_API_URL'; if (-not $kvUrl) { $kvUrl = From-EnvFile $tmp 'UPSTASH_REDIS_REST_URL' }
     $kvTok = From-EnvFile $tmp 'KV_REST_API_TOKEN'; if (-not $kvTok) { $kvTok = From-EnvFile $tmp 'UPSTASH_REDIS_REST_TOKEN' }
     Remove-Item $tmp -ErrorAction SilentlyContinue
+    if ($kvUrl -notmatch '^https://' -or $kvTok -match 'SENSITIVE') { $kvUrl = $null }
     if ($kvUrl -and $kvTok) {
         Set-Value 'KV_REST_API_URL' $kvUrl
         Set-Value 'KV_REST_API_TOKEN' $kvTok
