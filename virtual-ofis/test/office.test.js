@@ -167,3 +167,15 @@ test('balance sums seller profit for payout statuses', async () => {
   const b = await balance();
   assert.match(b.yechib_olishga_tayyor, /127 500 so‘m/);
 });
+
+test('ask API for Jarves: needs the shared key', async () => {
+  const ask = (await import('../api/ask.js')).default;
+  process.env.OFFICE_KEY = 'k123';
+  const saved = cookie; cookie = '';
+  assert.equal((await call(ask, { method: 'POST', body: { text: 'salom' } })).statusCode, 401);
+  assert.equal((await call(ask, { method: 'POST', body: { text: 'salom' }, headers: { 'x-office-key': 'xato' } })).statusCode, 401);
+  groqReplies = [{ content: 'Bugun 3 ta buyurtma.' }];
+  const ok = await call(ask, { method: 'POST', body: { text: 'Jasur, bugun nechta zakaz?' }, headers: { 'x-office-key': 'k123' } });
+  assert.equal(ok.json().replies[0].name, 'Jasur');
+  cookie = saved;
+});

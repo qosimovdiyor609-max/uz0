@@ -20,7 +20,7 @@ const ALL = /^(hamma|hammangiz|hammasi|barcha|barchangiz|jamoa|yigilish|majlis)/
 
 const ROLE_WORDS = {
   boss: ['bosh menejer', 'menejer', 'direktor', 'boshliq', 'rahbar'],
-  uzum: ['uzum menejer', 'uzum', 'sotuv'], finance: ['moliyachi', 'moliya', 'buxgalter', 'hisobchi'],
+  uzum: ['uzum menejer', 'uzum', 'sotuv', 'zakaz', 'buyurtma', 'savdo'], finance: ['moliyachi', 'moliya', 'buxgalter', 'hisobchi', 'balans', 'foyda', 'xarajat'],
   marketing: ['marketolog', 'marketing', 'reklamachi', 'smm'], support: ['support', 'operator', 'yordamchi'],
   dev: ['dasturchi', 'programmist', 'texnik'],
 };

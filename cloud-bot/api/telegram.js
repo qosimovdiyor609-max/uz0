@@ -6,6 +6,7 @@ import { parseCommand, previewText, readPreview } from '../lib/commands.js';
 import { liveFacts } from '../lib/info.js';
 import { wantsImage } from '../lib/images.js';
 import { handleNotes } from '../lib/notes.js';
+import { officeEnabled, isOfficeQuestion, askOffice } from '../lib/office.js';
 
 // GramJS and the TTS client are heavy; load them only for the few updates that need them,
 // so ordinary messages start (and answer) fast.
@@ -74,6 +75,11 @@ async function onMessage(msg) {
       return;
     }
     if (typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
+    // Business questions go to the Virtual Ofis staff — owner only, so nobody else ever sees Uzum data.
+    if (typeof input.content === 'string' && officeEnabled() && isOfficeQuestion(input.content)) {
+      await answerFromOffice(msg, input);
+      return;
+    }
   }
 
   if (typeof input.content === 'string') {
@@ -110,6 +116,24 @@ async function onMessage(msg) {
   if (input.transcript || wantsVoice(typeof input.content === 'string' ? input.content : '')) {
     await sendVoice({ chat_id: chatId }, answer);
   }
+}
+
+async function answerFromOffice(msg, input) {
+  const chatId = msg.chat.id;
+  let replies;
+  try { replies = await askOffice(input.content); } catch (error) {
+    await tg('sendMessage', { chat_id: chatId, text: `⚠️ Ofis javob bermadi: ${error.message.slice(0, 200)}` });
+    return;
+  }
+  const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
+  const text = replies.map(r => `👤 ${r.name} (${r.title}):\n${r.text}`).join('\n\n') || 'Ofisdan javob kelmadi.';
+  await tg('sendMessage', {
+    chat_id: chatId,
+    text: (heard + text).slice(0, 3900),
+    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+  });
+  // The owner asked for spoken answers to these.
+  await sendVoice({ chat_id: chatId }, replies.map(r => r.text).join(' '));
 }
 
 /** Voice messages get a voice answer too (best-effort; the text reply is already sent). */
