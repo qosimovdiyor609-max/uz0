@@ -179,3 +179,39 @@ test('ask API for Jarves: needs the shared key', async () => {
   assert.equal(ok.json().replies[0].name, 'Jasur');
   cookie = saved;
 });
+
+test('stock change: agent proposes, nothing sent until "ha"; "yo‘q" cancels', async () => {
+  const realFetch = globalThis.fetch;
+  const posts = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    url = String(url);
+    if (url.includes('/v3/fbs/sku/stocks')) return new Response(JSON.stringify({ payload: { skuAmountList: [{ skuId: 555, barcode: '2000000000017', productTitle: 'Qizil ko‘ylak', skuTitle: 'M', amount: 4 }] } }));
+    if (url.includes('/v2/fbs/sku/stocks')) { posts.push(JSON.parse(opts.body)); return new Response('{"payload":{}}'); }
+    return realFetch(url, opts);
+  };
+  try {
+    groqReplies = [
+      { content: '', tool_calls: [{ id: 's1', type: 'function', function: { name: 'uzum_qoldiq_ozgartirish', arguments: '{"tovar":"555","qoshish":10}' } }] },
+      { content: 'Qizil ko‘ylak qoldig‘i 4 dan 14 ga. Tasdiqlaysizmi?\nVARIANTLAR: Ha, tasdiqlayman | Yo‘q' },
+    ];
+    const r1 = (await call(chatApi, { method: 'POST', body: { text: 'Jasur, 555 tovarni 10 taga ko‘paytir' } })).json();
+    assert.deepEqual(r1.replies[0].options, ['Ha, tasdiqlayman', 'Yo‘q']);
+    assert.equal(posts.length, 0, 'nothing changed before confirmation');
+    const r2 = (await call(chatApi, { method: 'POST', body: { text: 'Ha, tasdiqlayman' } })).json();
+    assert.match(r2.replies[0].text, /4 tadan 14 taga/);
+    assert.deepEqual(posts[0], { skuAmountList: [{ barcode: '2000000000017', amount: 14, skuId: 555 }] });
+    // a second "ha" does nothing
+    groqReplies = [{ content: 'Salom' }];
+    await call(chatApi, { method: 'POST', body: { text: 'ha' } });
+    assert.equal(posts.length, 1);
+    // cancel path
+    groqReplies = [
+      { content: '', tool_calls: [{ id: 's2', type: 'function', function: { name: 'uzum_qoldiq_ozgartirish', arguments: '{"tovar":"Qizil","yangi":0}' } }] },
+      { content: 'Tasdiqlaysizmi?' },
+    ];
+    await call(chatApi, { method: 'POST', body: { text: 'Jasur, qizil ko‘ylakni olib tashla' } });
+    const r3 = (await call(chatApi, { method: 'POST', body: { text: 'yo‘q' } })).json();
+    assert.match(r3.replies[0].text, /Bekor/);
+    assert.equal(posts.length, 1);
+  } finally { globalThis.fetch = realFetch; }
+});

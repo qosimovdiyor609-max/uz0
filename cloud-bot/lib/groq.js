@@ -1,6 +1,7 @@
 // Groq (free tier) for chat, image understanding and speech-to-text.
 const BASE = 'https://api.groq.com/openai/v1';
-const STT_MODEL = 'whisper-large-v3-turbo';
+// The full model hears Uzbek noticeably better than the turbo one; still well within the free tier.
+const STT_MODEL = process.env.STT_MODEL || 'whisper-large-v3';
 
 // Groq retires models often; try each until one answers and remember it per instance.
 const CHAT_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(Boolean);
@@ -81,7 +82,7 @@ export async function transcribe(bytes, filename) {
   // (STT_LANGUAGE=auto turns detection back on) and prime it with Uzbek text.
   const language = process.env.STT_LANGUAGE || 'uz';
   if (language !== 'auto') form.append('language', language);
-  form.append('prompt', 'Assalomu alaykum. Qalaysiz? Bugun nima qilamiz? Rahmat, xayr.');
+  form.append('prompt', process.env.STT_PROMPT || 'Assalomu alaykum. Bugun Uzumda nechta zakaz tushdi? Savdo qancha bo‘ldi, umumiy summa necha so‘m? Hozir hisobda nechpul bor? Sardor, Jasur, Madina, hisobot ber. Tovar qoldig‘ini ko‘paytir. Rahmat.');
   form.append('file', new Blob([bytes]), filename);
   const response = await fetch(`${BASE}/audio/transcriptions`, {
     method: 'POST',

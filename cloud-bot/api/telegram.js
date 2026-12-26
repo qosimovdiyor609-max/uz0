@@ -76,7 +76,8 @@ async function onMessage(msg) {
     }
     if (typeof input.content === 'string' && (await handleCommand(chatId, input.content))) return;
     // Business questions go to the Virtual Ofis staff — owner only, so nobody else ever sees Uzum data.
-    if (typeof input.content === 'string' && officeEnabled() && isOfficeQuestion(input.content)) {
+    const asked = input.transcript || (typeof input.content === 'string' ? input.content : '');
+    if (asked && officeEnabled() && isOfficeQuestion(asked)) {
       await answerFromOffice(msg, input);
       return;
     }
@@ -120,20 +121,24 @@ async function onMessage(msg) {
 
 async function answerFromOffice(msg, input) {
   const chatId = msg.chat.id;
+  const asked = input.transcript || input.content;
   let replies;
-  try { replies = await askOffice(input.content); } catch (error) {
+  try { replies = await askOffice(asked); } catch (error) {
     await tg('sendMessage', { chat_id: chatId, text: `⚠️ Ofis javob bermadi: ${error.message.slice(0, 200)}` });
     return;
   }
-  const heard = input.transcript ? `🎙 «${input.transcript.slice(0, 300)}»\n\n` : '';
-  const text = replies.map(r => `👤 ${r.name} (${r.title}):\n${r.text}`).join('\n\n') || 'Ofisdan javob kelmadi.';
-  await tg('sendMessage', {
-    chat_id: chatId,
-    text: (heard + text).slice(0, 3900),
-    reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
-  });
-  // The owner asked for spoken answers to these.
-  await sendVoice({ chat_id: chatId }, replies.map(r => r.text).join(' '));
+  const text = replies.map(r => `${r.name}: ${r.text}`).join('\n\n') || 'Ofisdan javob kelmadi.';
+  const reply = { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } };
+  // One message only: a voice question gets one voice note with the answer as its caption.
+  if (input.transcript) {
+    await tg('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
+    const audio = await speak(replies.map(r => r.text).join(' ')).catch(() => null);
+    if (audio) {
+      const sent = await tgUpload('sendVoice', { chat_id: chatId, caption: text.slice(0, 1000), ...reply }, 'voice', audio, 'uz0.mp3', 'audio/mpeg').catch(() => null);
+      if (sent) return;
+    }
+  }
+  await tg('sendMessage', { chat_id: chatId, text: text.slice(0, 3900), ...reply });
 }
 
 /** Voice messages get a voice answer too (best-effort; the text reply is already sent). */

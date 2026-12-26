@@ -4,6 +4,7 @@ import { json, body } from '../lib/http.js';
 import { listAgents, log, titleOf } from '../lib/store.js';
 import { route } from '../lib/route.js';
 import { reply } from '../lib/agent.js';
+import { handleConfirm } from '../lib/confirm.js';
 
 const same = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
 
@@ -14,6 +15,11 @@ export default async function handler(req, res) {
     const { text } = await body(req);
     const msg = String(text || '').trim().slice(0, 1500);
     if (!msg) return json(res, 400, { error: 'bo‘sh' });
+    const confirmed = await handleConfirm(msg);
+    if (confirmed) {
+      await log({ who: 'siz (Telegram)', text: msg });
+      return json(res, 200, { replies: [confirmed] });
+    }
     const team = await listAgents();
     const r = route(msg, team);
     await log({ who: 'siz (Telegram)', text: msg });

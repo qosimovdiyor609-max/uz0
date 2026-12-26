@@ -2,12 +2,19 @@ import { json, body, guarded } from '../lib/http.js';
 import { listAgents, log, titleOf } from '../lib/store.js';
 import { route } from '../lib/route.js';
 import { reply } from '../lib/agent.js';
+import { handleConfirm } from '../lib/confirm.js';
 
 export default guarded(async (req, res) => {
   if (req.method !== 'POST') return json(res, 405, { error: 'method' });
   const { text, to } = await body(req);
   const msg = String(text || '').trim().slice(0, 1500);
   if (!msg) return json(res, 400, { error: 'Bo‘sh xabar' });
+  const confirmed = await handleConfirm(msg);
+  if (confirmed) {
+    await log({ who: 'siz', text: msg });
+    await log({ who: confirmed.name, agentId: confirmed.agentId, text: confirmed.text });
+    return json(res, 200, { all: false, replies: [confirmed] });
+  }
   const team = await listAgents();
   const r = route(msg, team, to);
   if (!r.agents.length) return json(res, 400, { error: 'Avval xodim qo‘shing' });

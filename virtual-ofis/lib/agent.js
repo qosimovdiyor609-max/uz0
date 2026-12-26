@@ -15,6 +15,7 @@ const TOOL_DEFS = {
     { type: 'function', function: { name: 'uzum_dokonlar', description: 'Uzumdagi do‘konlar ro‘yxati va qaysi biri hisobga olinayotgani.', parameters: { type: 'object', properties: {} } } },
     { type: 'function', function: { name: 'uzum_dokonni_ochir', description: 'Egang yopilgan yoki keraksiz deb aytgan do‘konni hisobotlardan chiqarish (faqat shu ofis ro‘yxatida, Uzumda hech narsa o‘zgarmaydi). Egang buni so‘rasa, darhol chaqir.', parameters: { type: 'object', properties: { nom: { type: 'string', description: 'do‘kon nomi yoki id' } }, required: ['nom'] } } },
     { type: 'function', function: { name: 'uzum_dokonni_yoq', description: 'Oldin chiqarilgan do‘konni yana hisobga qo‘shish.', parameters: { type: 'object', properties: { nom: { type: 'string' } }, required: ['nom'] } } },
+    { type: 'function', function: { name: 'uzum_qoldiq_ozgartirish', description: 'Tovar qoldig‘ini (ombordagi sonini) o‘zgartirishni TAYYORLASH: ko‘paytirish, kamaytirish yoki 0 qilish (sotuvdan olib tashlash). Egang tovar ID/shtrix-kod/nomini va sonini aytsa chaqir. Bu faqat taklif — egang "ha" deguncha Uzumda hech narsa o‘zgarmaydi.', parameters: { type: 'object', properties: { tovar: { type: 'string', description: 'skuId, shtrix-kod yoki tovar nomi' }, yangi: { type: 'number', description: 'yangi qoldiq (0 = sotuvdan olib tashlash)' }, qoshish: { type: 'number', description: 'qanchaga ko‘paytirish (manfiy = kamaytirish), yangi berilmasa' } }, required: ['tovar'] } } },
     { type: 'function', function: { name: 'uzum_mahsulotlar', description: 'Do‘kondagi mahsulotlar ro‘yxati yoki qidiruv.', parameters: { type: 'object', properties: { qidiruv: { type: 'string' } } } } },
   ],
   sites: [
@@ -32,13 +33,14 @@ async function siteStatus() {
   }));
 }
 
-export async function runTool(name, args = {}) {
+export async function runTool(name, args = {}, agent = null) {
   switch (name) {
     case 'uzum_hisobot': return uzum.summary(args.davr || 'today');
     case 'uzum_yangi_buyurtmalar': return uzum.newOrders();
     case 'uzum_kam_qolgan': return uzum.lowStock(Number(args.chegara) || 3);
     case 'uzum_mahsulotlar': return uzum.products(args.qidiruv);
     case 'uzum_balans': return uzum.balance();
+    case 'uzum_qoldiq_ozgartirish': return uzum.proposeStock(args, agent);
     case 'uzum_dokonlar': return uzum.shopList();
     case 'uzum_dokonni_ochir': return uzum.setShopActive(args.nom, false);
     case 'uzum_dokonni_yoq': return uzum.setShopActive(args.nom, true);
@@ -61,7 +63,8 @@ export function systemPrompt(agent, team, { all = false, owner = process.env.OWN
     'Egang qisqa yoki qo‘pol yozsa ham xafa bo‘lma: "men nima dedim" kabi gaplarda suhbat tarixidan uning oxirgi buyrug‘ini top va bajar. Buyruq berilsa (masalan do‘konni chiqarish), maslahat berma — vositani chaqirib, o‘zing bajar.',
     'Pul summalarini vositadagi tayyor "matn" yoki so‘m ko‘rinishida aynan ayt (masalan 134 563 so‘m), raqamlarni bo‘lib yuborma.',
     'Raqam va faktlarni hech qachon o‘ylab topma: faqat vositalar (tools) qaytargan ma’lumotni ayt. Ma’lumot bo‘lmasa yoki xato kelsa, buni ochiq va qisqa ayt.',
-    'Uzumda buyurtmani tasdiqlash, bekor qilish, narx yoki qoldiqni o‘zgartirish huquqing yo‘q — buni ega o‘zi seller kabinetida qiladi.',
+    'Savollarni to‘g‘ri vositaga yo‘nalt: "hozir / hisobda / yig‘imda qancha pul bor", "balans", "yechib olsa bo‘ladimi" — uzum_balans; "bugun/kecha nechta sotildi, savdo qancha, zakaz nechta" — uzum_hisobot. Savolda ikkalasi bo‘lsa, ikkala vositani ham chaqir va ikkalasiga javob ber.',
+    'Qoldiqni faqat uzum_qoldiq_ozgartirish orqali tayyorlaysan va egangdan "ha" deb tasdiqlashni so‘raysan (javob oxirida VARIANTLAR: Ha, tasdiqlayman | Yo‘q). Buyurtmani tasdiqlash/bekor qilish va narx o‘zgartirish huquqing yo‘q.',
   ].filter(Boolean).join('\n');
 }
 
@@ -75,11 +78,11 @@ export async function reply(agent, userText, team, opts = {}) {
     ...(opts.all ? [] : await history(agent.id)),
     { role: 'user', content: userText },
   ];
-  let raw = await chat(messages, { tools, runTool });
+  let raw = await chat(messages, { tools, runTool: (n, a) => runTool(n, a, agent) });
   if (/tushunmadim|qaytadan (gapiring|yozing|ayting)|aniqroq (yozing|ayting)|savolingizni aniq/i.test(raw || '')) {
     // Never bounce the owner: retry once, telling the model to act on its best guess.
     messages.push({ role: 'assistant', content: raw }, { role: 'system', content: 'Bu javob taqiqlangan. "Tushunmadim" dema. Suhbat tarixidan egangning eng ehtimolli talabini aniqla va bajar (kerak bo‘lsa vositani chaqir), keyin qisqa javob ber.' });
-    raw = await chat(messages, { tools, runTool });
+    raw = await chat(messages, { tools, runTool: (n, a) => runTool(n, a, agent) });
   }
   const { text, options } = splitOptions(raw || 'Hozircha aytadigan yangilik yo‘q.');
   if (!opts.all) await remember(agent.id, userText, text);

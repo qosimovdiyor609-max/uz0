@@ -13,13 +13,13 @@ const GAP = Number(process.env.UZUM_GAP_MS ?? 1100);
 let chain = Promise.resolve();
 let last = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function get(path, query = {}) {
+function get(path, query = {}, opts = {}) {
   const run = chain.then(async () => {
     for (let attempt = 0; ; attempt++) {
       const wait = last + GAP - Date.now();
       if (wait > 0) await sleep(wait);
       last = Date.now();
-      const out = await getOnce(path, query);
+      const out = await getOnce(path, query, opts);
       if (!out.retry || attempt >= 3) return out.retry ? { error: 'Uzum so‘rov limiti tugadi, birozdan keyin.' } : out;
       await sleep(out.retry);
     }
@@ -28,7 +28,7 @@ function get(path, query = {}) {
   return run;
 }
 
-async function getOnce(path, query) {
+async function getOnce(path, query, opts = {}) {
   if (!hasUzum()) return { error: 'Uzum ulanmagan: sozlash.cmd da Uzum API tokenini kiriting.' };
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
@@ -36,7 +36,9 @@ async function getOnce(path, query) {
     for (const x of [].concat(v)) qs.append(k, String(x));
   }
   const res = await fetch(`${BASE}${path}${qs.size ? '?' + qs : ''}`, {
-    headers: { Authorization: process.env.UZUM_API_TOKEN, accept: 'application/json' },
+    method: opts.method || 'GET',
+    headers: { Authorization: process.env.UZUM_API_TOKEN, accept: 'application/json', ...(opts.body ? { 'content-type': 'application/json' } : {}) },
+    ...(opts.body ? { body: JSON.stringify(opts.body) } : {}),
     signal: AbortSignal.timeout(15000),
   });
   const text = await res.text();
@@ -50,7 +52,7 @@ async function getOnce(path, query) {
   try { return JSON.parse(text); } catch { return { error: 'Uzum javobini o‘qib bo‘lmadi' }; }
 }
 
-const list = d => (Array.isArray(d) ? d : d?.payload?.content || d?.payload?.orders || d?.payload?.orderItems || d?.payload?.items || d?.content || d?.orders || d?.orderItems || d?.items || d?.payload || []);
+const list = d => (Array.isArray(d) ? d : d?.payload?.skuAmountList || d?.skuAmountList || d?.payload?.content || d?.payload?.orders || d?.payload?.orderItems || d?.payload?.items || d?.content || d?.orders || d?.orderItems || d?.items || d?.payload || []);
 const arr = x => (Array.isArray(x) ? x : []);
 
 async function allShops() {
@@ -247,4 +249,62 @@ export async function probe() {
     }
     return { perShop, status: res.status, html: text.trimStart().startsWith('<'), shops: res.ok ? (() => { try { const d = JSON.parse(text); return (Array.isArray(d) ? d : d.payload || []).length; } catch { return '?'; } })() : undefined, tokenLen: process.env.UZUM_API_TOKEN.length };
   } catch (e) { return { error: e.message }; }
+}
+
+// ---------- stock changes: proposed by an agent, carried out only after the owner says "ha" ----------
+const skuView = it => ({ nom: it.productTitle || it.skuTitle || it.title || '', sku: it.skuTitle || '', barcode: String(it.barcode ?? ''), skuId: it.skuId, qoldiq: it.amount });
+
+async function findSku(query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return { error: 'Tovar ID, shtrix-kod yoki nomini ayting' };
+  const found = [];
+  for (let page = 0; page < 10; page++) {
+    const d = await get('/v3/fbs/sku/stocks', { page, size: 100 });
+    if (d.error) return d;
+    const items = arr(list(d));
+    for (const it of items) {
+      const v = skuView(it);
+      if (v.barcode === q || String(v.skuId) === q) return { exact: v };
+      if (q.length >= 3 && `${v.nom} ${v.sku}`.toLowerCase().includes(q)) found.push(v);
+    }
+    if (items.length < 100) break;
+  }
+  if (found.length === 1) return { exact: found[0] };
+  if (!found.length) return { error: 'Bunday tovar topilmadi. ID (skuId) yoki shtrix-kodni ayting.' };
+  return { variantlar: found.slice(0, 8), error: 'Bir nechta tovar mos keldi — qaysi biri? ID sini ayting.' };
+}
+
+/** Prepare a stock change; nothing is sent to Uzum until confirmStock(). */
+export async function proposeStock({ tovar, yangi, qoshish }, agent) {
+  const f = await findSku(tovar);
+  if (!f.exact) return f;
+  const cur = Number(f.exact.qoldiq) || 0;
+  const to = yangi != null && yangi !== '' ? Number(yangi) : cur + Number(qoshish || 0);
+  if (!Number.isFinite(to) || to < 0 || to > 100000) return { error: 'Yangi qoldiq noto‘g‘ri' };
+  const pending = { ...f.exact, from: cur, to, agent: agent?.name || '', agentId: agent?.id || '', t: Date.now() };
+  await setJ('vo:pending', pending, 600);
+  return { tasdiq_kerak: true, tovar: pending.nom, barcode: pending.barcode, hozir: cur, yangi: to,
+    eslatma: 'Egangdan "ha" deb tasdiqlashni so‘ra. U "ha" demaguncha Uzumda hech narsa o‘zgarmaydi. 10 daqiqada eskiradi.' };
+}
+
+export const pendingStock = () => getJ('vo:pending');
+export const cancelStock = () => r('DEL', 'vo:pending');
+
+export async function confirmStock() {
+  const p = await pendingStock();
+  if (!p) return { error: 'Tasdiqlanadigan o‘zgarish yo‘q (yoki 10 daqiqadan o‘tib eskirgan).' };
+  await cancelStock();
+  const item = { barcode: p.barcode, amount: p.to, ...(p.skuId ? { skuId: p.skuId } : {}) };
+  const d = await get('/v2/fbs/sku/stocks', {}, { method: 'POST', body: { skuAmountList: [item] } });
+  if (d.error) return { error: d.error, pending: p };
+  await clearCache();
+  return { ok: true, ...p };
+}
+
+/** Diagnostic: shape of the stock list (field names only, no values). */
+export async function stockShape() {
+  const d = await get('/v3/fbs/sku/stocks', { page: 0, size: 2 });
+  if (d.error) return d;
+  const items = arr(list(d));
+  return { top: Object.keys(d || {}), payload: d?.payload && typeof d.payload === 'object' ? Object.keys(d.payload) : null, count: items.length, itemKeys: items[0] ? Object.keys(items[0]) : [] };
 }
