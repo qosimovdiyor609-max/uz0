@@ -67,35 +67,46 @@ const sample = items => items.slice(0, 4).map(it => {
 export async function summary(per = 'today') {
   const s = await shops();
   if (s.error) return s;
-  const ids = s.map(x => x.id).filter(Boolean);
   const [from, to] = period(per);
-  const [sales, expenses, created] = await Promise.all([
-    get('/v1/finance/orders', { shopIds: ids, dateFrom: from, dateTo: to, page: 0, size: 100, group: false }),
-    get('/v1/finance/expenses', { shopIds: ids, dateFrom: from, dateTo: to, page: 0, size: 100 }),
-    get('/v2/fbs/orders/count', { shopIds: ids, status: 'CREATED' }),
-  ]);
-  const sItems = sales.error ? [] : arr(list(sales));
-  const eItems = expenses.error ? [] : arr(list(expenses));
+  // One shop at a time: a single shop the token cannot read makes a multi-shop call fail with 500.
+  const sItems = [], eItems = [], errors = [];
+  let created = 0, createdKnown = false;
+  for (const shop of s) {
+    const [sales, expenses, count] = await Promise.all([
+      get('/v1/finance/orders', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 }),
+      get('/v1/finance/expenses', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 }),
+      get('/v2/fbs/orders/count', { shopIds: shop.id, status: 'CREATED' }),
+    ]);
+    if (sales.error) errors.push(`${shop.name}: sotuvlar — ${sales.error}`); else sItems.push(...arr(list(sales)));
+    if (expenses.error) errors.push(`${shop.name}: xarajatlar — ${expenses.error}`); else eItems.push(...arr(list(expenses)));
+    const n = count.error ? null : Number(count.payload ?? count);
+    if (Number.isFinite(n)) { created += n; createdKnown = true; }
+  }
   return {
     davr: per, dokonlar: s.map(x => x.name),
-    sotuvlar: sales.error ? { error: sales.error } : {
+    sotuvlar: {
       soni: sItems.length,
       tushum: sumBy(sItems, [/^sellPrice$/i, /^price$/i, /amount/i]),
       komissiya: sumBy(sItems, [/commission/i]),
       sof_foyda: sumBy(sItems, [/sellerProfit/i, /profit/i]),
       namunalar: sample(sItems),
     },
-    xarajatlar: expenses.error ? { error: expenses.error } : { soni: eItems.length, jami: sumBy(eItems, [/^paymentPrice$/i, /^amount$/i, /price/i]), namunalar: sample(eItems) },
-    tasdiqlanmagan_buyurtmalar: created.error ? { error: created.error } : (created.payload ?? created),
+    xarajatlar: { soni: eItems.length, jami: sumBy(eItems, [/^paymentPrice$/i, /^amount$/i, /price/i]), namunalar: sample(eItems) },
+    tasdiqlanmagan_buyurtmalar: createdKnown ? created : 'noma’lum',
+    ...(errors.length ? { xatolar: errors.slice(0, 6) } : {}),
   };
 }
 
 export async function newOrders() {
   const s = await shops();
   if (s.error) return s;
-  const d = await get('/v2/fbs/orders', { shopIds: s.map(x => x.id), status: 'CREATED', page: 0, size: 20 });
-  if (d.error) return d;
-  return { buyurtmalar: sample(arr(list(d))), eslatma: 'acceptUntil vaqtigacha tasdiqlanmasa, Uzum bekor qiladi. Tasdiqlashni ega seller kabinetida qiladi.' };
+  const all = [], errors = [];
+  for (const shop of s) {
+    const d = await get('/v2/fbs/orders', { shopIds: shop.id, status: 'CREATED', page: 0, size: 20 });
+    if (d.error) errors.push(`${shop.name}: ${d.error}`); else all.push(...arr(list(d)).map(o => ({ dokon: shop.name, ...o })));
+  }
+  if (!all.length && errors.length) return { error: errors.join('; ') };
+  return { buyurtmalar: sample(all), ...(errors.length ? { xatolar: errors } : {}), eslatma: 'acceptUntil vaqtigacha tasdiqlanmasa, Uzum bekor qiladi. Tasdiqlashni ega seller kabinetida qiladi.' };
 }
 
 export async function lowStock(limit = 3) {
@@ -114,4 +125,24 @@ export async function products(search) {
   const d = await get(`/v1/product/shop/${s[0].id}`, { size: 20, page: 0, searchQuery: search || undefined });
   if (d.error) return d;
   return { mahsulotlar: sample(arr(list(d)).map(p => ({ ...p, skuList: undefined }))) };
+}
+
+/** Diagnostic: status of one cheap call, without any secret in the answer. */
+export async function probe() {
+  if (!hasUzum()) return 'token yo‘q';
+  try {
+    const res = await fetch(`${BASE}/v1/shops`, { headers: { Authorization: process.env.UZUM_API_TOKEN, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    const text = await res.text();
+    let perShop;
+    if (res.ok) {
+      const list2 = (() => { try { const d = JSON.parse(text); return Array.isArray(d) ? d : d.payload || []; } catch { return []; } })();
+      const [from, to] = period('7d');
+      perShop = [];
+      for (const sh of list2.slice(0, 5)) {
+        const r2 = await fetch(`${BASE}/v1/finance/orders?shopIds=${sh.id ?? sh.shopId}&dateFrom=${from}&dateTo=${to}&page=0&size=1`, { headers: { Authorization: process.env.UZUM_API_TOKEN }, signal: AbortSignal.timeout(15000) });
+        perShop.push({ shop: sh.id ?? sh.shopId, keys: Object.keys(sh).slice(0, 8), finance: r2.status });
+      }
+    }
+    return { perShop, status: res.status, html: text.trimStart().startsWith('<'), shops: res.ok ? (() => { try { const d = JSON.parse(text); return (Array.isArray(d) ? d : d.payload || []).length; } catch { return '?'; } })() : undefined, tokenLen: process.env.UZUM_API_TOKEN.length };
+  } catch (e) { return { error: e.message }; }
 }
