@@ -11,7 +11,8 @@ export default async function handler(req, res) {
   }
   const uzumTest = new URL(req.url, 'http://x').searchParams.has('uzum') ? await probe() : undefined;
   let ttsTest;
-  if (new URL(req.url, 'http://x').searchParams.has('tts')) { const b = await speak('Salom, men Sardorman.', 'uz-UZ-SardorNeural'); ttsTest = { bytes: b?.length || 0, ...lastTts }; }
+  const q = new URL(req.url, 'http://x').searchParams;
+  if (q.has('tts')) { const t0 = Date.now(); const b = await speak(q.get('long') ? 'Bugun Uzumda uchta sotuv bo‘ldi, umumiy tushum ikki yuz qirq sakkiz ming so‘m, komissiya o‘ttiz olti ming so‘m, sof foyda bir yuz yigirma besh ming so‘m. Tasdiqlanmagan buyurtma yo‘q, botlar va saytlar normal ishlayapti.' : 'Salom, men Sardorman.', 'uz-UZ-SardorNeural', ['edge', 'msedge', 'google'].includes(q.get('tts')) ? q.get('tts') : null); ttsTest = { ms: Date.now() - t0, bytes: b?.length || 0, ...lastTts }; }
   return json(res, 200, {
     uzumTest, ttsTest,
     db, parol: Boolean(process.env.PANEL_PASSWORD), ai: Boolean(process.env.GROQ_API_KEY),
