@@ -4,5 +4,5 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test test/*.test.js" },
-  "dependencies": { "edge-tts-universal": "1.4.0" }
+  "dependencies": { "edge-tts-universal": "1.4.0", "msedge-tts": "2.1.1" }
 }

@@ -11,8 +11,25 @@ async function edge(text, voice) {
   return Buffer.from(await result.audio.arrayBuffer());
 }
 
+async function msedge(text, voice) {
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await import('msedge-tts');
+  const tts = new MsEdgeTTS();
+  await withTimeout(tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3), 6000);
+  const out = tts.toStream(text, { rate: '+5%' });
+  const stream = out.audioStream || out;
+  const chunks = [];
+  await withTimeout(new Promise((res, rej) => { stream.on('data', c => chunks.push(c)); stream.on('end', res); stream.on('close', res); stream.on('error', rej); }), 12000);
+  tts.close?.();
+  const buf = Buffer.concat(chunks);
+  if (buf.length < 1000) throw new Error('bo‘sh audio');
+  return buf;
+}
+
 async function google(text, voice) {
-  const lang = voice.slice(0, 2);
+  return googleLang(text, voice.slice(0, 2)).catch(e => (voice.startsWith('uz') ? googleLang(text, 'tr') : Promise.reject(e)));
+}
+
+async function googleLang(text, lang) {
   const chunks = text.match(/.{1,190}(?:\s|$)/g) || [text];
   const parts = [];
   for (const [i, chunk] of chunks.entries()) {
@@ -27,10 +44,11 @@ async function google(text, voice) {
 export const lastTts = { engine: null, error: null };
 /** MP3 bytes or null. */
 export async function speak(text, voice = 'uz-UZ-SardorNeural') {
+  lastTts.error = null; lastTts.engine = null;
   const clean = forSpeech(text);
   if (!clean) return null;
-  for (const engine of [edge, google]) {
-    try { const b = await engine(clean, voice); lastTts.engine = engine.name; return b; } catch (e) { lastTts.error = engine.name + ': ' + e.message; console.error('tts', engine.name, e.message); }
+  for (const engine of [msedge, edge, google]) {
+    try { const b = await engine(clean, voice); lastTts.engine = engine.name; return b; } catch (e) { lastTts.error = (lastTts.error ? lastTts.error + ' | ' : '') + engine.name + ': ' + e.message; console.error('tts', engine.name, e.message); }
   }
   return null;
 }
