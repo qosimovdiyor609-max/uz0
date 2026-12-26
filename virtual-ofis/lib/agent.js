@@ -1,0 +1,81 @@
+// One staff member answers: persona prompt + the data tools their job allows.
+import { chat } from './groq.js';
+import { roleOf, titleOf, deptOf, history, remember } from './store.js';
+import * as uzum from './uzum.js';
+
+const SITES = (process.env.WATCH_SITES || 'https://bot-yaratuvchi.vercel.app,https://uz0-bot.vercel.app,https://uz0.uz')
+  .split(',').map(s => s.trim()).filter(Boolean);
+
+const TOOL_DEFS = {
+  uzum: [
+    { type: 'function', function: { name: 'uzum_hisobot', description: 'Uzum do‘koni: sotuvlar soni, tushum, komissiya, sof foyda, xarajatlar va tasdiqlanmagan buyurtmalar soni.', parameters: { type: 'object', properties: { davr: { type: 'string', enum: ['today', 'yesterday', '7d', '30d'], description: 'today=bugun, yesterday=kecha, 7d=hafta, 30d=oy' } }, required: ['davr'] } } },
+    { type: 'function', function: { name: 'uzum_yangi_buyurtmalar', description: 'Tasdiqlashni kutayotgan yangi Uzum buyurtmalari.', parameters: { type: 'object', properties: {} } } },
+    { type: 'function', function: { name: 'uzum_kam_qolgan', description: 'Omborda kam qolgan (tugayotgan) tovarlar.', parameters: { type: 'object', properties: { chegara: { type: 'number', description: 'shu sondan kam qolganlar, odatda 3' } } } } },
+    { type: 'function', function: { name: 'uzum_mahsulotlar', description: 'Do‘kondagi mahsulotlar ro‘yxati yoki qidiruv.', parameters: { type: 'object', properties: { qidiruv: { type: 'string' } } } } },
+  ],
+  sites: [
+    { type: 'function', function: { name: 'saytlar_holati', description: 'Botlar va saytlar ishlayaptimi (javob kodi va tezligi).', parameters: { type: 'object', properties: {} } } },
+  ],
+};
+
+async function siteStatus() {
+  return Promise.all(SITES.map(async url => {
+    const t = Date.now();
+    try {
+      const res = await fetch(url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8000) });
+      return { url, ishlayapti: res.status < 500, kod: res.status, ms: Date.now() - t };
+    } catch (e) { return { url, ishlayapti: false, xato: e.message }; }
+  }));
+}
+
+export async function runTool(name, args = {}) {
+  switch (name) {
+    case 'uzum_hisobot': return uzum.summary(args.davr || 'today');
+    case 'uzum_yangi_buyurtmalar': return uzum.newOrders();
+    case 'uzum_kam_qolgan': return uzum.lowStock(Number(args.chegara) || 3);
+    case 'uzum_mahsulotlar': return uzum.products(args.qidiruv);
+    case 'saytlar_holati': return siteStatus();
+    default: return { error: 'noma’lum vosita' };
+  }
+}
+
+export function systemPrompt(agent, team, { all = false, owner = process.env.OWNER_NAME || 'Rahbar' } = {}) {
+  const role = roleOf(agent);
+  const lang = agent.voice?.startsWith('ru') ? 'rus tilida' : agent.voice?.startsWith('en') ? 'ingliz tilida' : 'o‘zbek tilida (lotin yozuvida)';
+  const colleagues = team.filter(a => a.id !== agent.id).map(a => `${a.name} — ${titleOf(a)}`).join('; ');
+  return [
+    `Sen ${agent.name}san — "uz0 Virtual Ofis" jamoasida ${titleOf(agent)} (${deptOf(agent)}). Egang (rahbaring): ${owner}.`,
+    `Vazifang va xarakteringning: ${agent.persona || role.persona}`,
+    colleagues ? `Hamkasblaring: ${colleagues}. Boshqa sohaga oid savol bo‘lsa, qisqa javob berib, kerakli hamkasbni ayt.` : '',
+    `${lang} gapir. Javobing ovoz chiqarib o‘qiladi: ${all ? '1-2 gap' : '2-5 gap'}, jonli, oddiy so‘zlar bilan, ro‘yxat va belgilarsiz.`,
+    'Hech qachon "tushunmadim" yoki "qaytadan gapiring" dema. So‘rov ovozdan matnga o‘girilgan, so‘zlar xato yozilgan bo‘lishi mumkin — ma’nosidan tushun va eng ehtimolli talqin bo‘yicha javob ber.',
+    'Faqat savol rostdan ham bir nechta ma’noga ega bo‘lsa, javob oxirida alohida qatorda VARIANTLAR: birinchi | ikkinchi | uchinchi deb 2-3 ta qisqa variant ber.',
+    'Raqam va faktlarni hech qachon o‘ylab topma: faqat vositalar (tools) qaytargan ma’lumotni ayt. Ma’lumot bo‘lmasa yoki xato kelsa, buni ochiq va qisqa ayt.',
+    'Uzumda buyurtmani tasdiqlash, bekor qilish, narx yoki qoldiqni o‘zgartirish huquqing yo‘q — buni ega o‘zi seller kabinetida qiladi.',
+  ].filter(Boolean).join('\n');
+}
+
+const tz = () => new Date(Date.now() + 5 * 3600e3).toISOString().replace('T', ' ').slice(0, 16);
+
+/** Returns { text, options } for one agent. */
+export async function reply(agent, userText, team, opts = {}) {
+  const tools = roleOf(agent).tools.flatMap(t => TOOL_DEFS[t] || []);
+  const messages = [
+    { role: 'system', content: systemPrompt(agent, team, opts) + `\nHozir Toshkent vaqti: ${tz()}.` },
+    ...(opts.all ? [] : await history(agent.id)),
+    { role: 'user', content: userText },
+  ];
+  const raw = await chat(messages, { tools, runTool });
+  const { text, options } = splitOptions(raw || 'Hozircha aytadigan yangilik yo‘q.');
+  if (!opts.all) await remember(agent.id, userText, text);
+  return { text, options };
+}
+
+export function splitOptions(raw) {
+  const m = /\n?\s*VARIANTLAR?\s*:\s*(.+)\s*$/i.exec(raw);
+  if (!m) return { text: raw.trim(), options: [] };
+  return {
+    text: raw.slice(0, m.index).trim(),
+    options: m[1].split('|').map(s => s.trim().replace(/^[-•\d.)\s]+/, '')).filter(Boolean).slice(0, 3),
+  };
+}

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>uz0 · Virtual Ofis</title>
+<meta name="theme-color" content="#030b14">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='none' stroke='%2322d3ee' stroke-width='6'/><circle cx='32' cy='32' r='10' fill='%2322d3ee'/></svg>">
+<style>
+:root{
+  --bg:#030b14; --panel:#06131f; --panel2:#081a2a; --line:#0f3347; --line2:#16506b;
+  --cy:#22d3ee; --cy2:#67e8f9; --dim:#7aa3b8; --txt:#d8f3ff; --warn:#fbbf24; --bad:#f87171; --ok:#34d399;
+  --r:14px; --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 700px at 50% -10%, #0a2a3d 0%, var(--bg) 60%) fixed;color:var(--txt);font:14px/1.45 var(--font);overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(34,211,238,.025) 0 1px,transparent 1px 3px);z-index:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.hidden{display:none!important}
+
+/* ---------- login ---------- */
+#login{position:fixed;inset:0;display:grid;place-items:center;z-index:5;padding:20px}
+.login-card{width:min(360px,100%);background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-radius:20px;padding:28px;box-shadow:0 0 60px rgba(34,211,238,.12)}
+.login-card h1{font-size:20px;letter-spacing:.18em;text-transform:uppercase;color:var(--cy2);margin-bottom:4px}
+.login-card p{color:var(--dim);margin-bottom:18px}
+.field{display:block;width:100%;background:#02101b;border:1px solid var(--line2);border-radius:10px;padding:11px 12px;outline:none}
+.field:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border-radius:10px;background:linear-gradient(180deg,#0e4c63,#0a3446);border:1px solid #1d7391;color:#e6fbff;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--cy)}
+.btn.ghost{background:transparent;border-color:var(--line2);color:var(--dim)}
+.btn.danger{background:transparent;border-color:#7f1d1d;color:var(--bad)}
+.err{color:var(--bad);min-height:20px;margin-top:8px;font-size:13px}
+
+/* ---------- layout ---------- */
+#app{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:14px 16px 110px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.brand{display:flex;flex-direction:column;line-height:1.05;margin-right:auto}
+.brand b{font-size:22px;letter-spacing:.2em;color:var(--cy2);text-shadow:0 0 18px rgba(34,211,238,.45)}
+.brand small{letter-spacing:.32em;color:var(--dim);font-size:10px;text-transform:uppercase}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);background:#041320}
+.chip.on{color:var(--ok);border-color:#14532d}
+.chip.off{color:var(--warn);border-color:#713f12}
+.grid{display:grid;grid-template-columns:1fr minmax(320px,420px) 1fr;gap:14px;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dept{background:linear-gradient(180deg,rgba(8,26,42,.92),rgba(6,19,31,.92));border:1px solid var(--line);border-radius:var(--r);padding:12px;position:relative;overflow:hidden}
+.dept::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(34,211,238,.06),transparent);transform:translateX(-100%);animation:sweep 7s linear infinite}
+@keyframes sweep{to{transform:translateX(100%)}}
+.dept h3{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;letter-spacing:.04em;margin-bottom:10px}
+.dept h3 span{font-size:11px;color:var(--dim);font-weight:500}
+.agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.agent{position:relative;border:1px solid var(--line);border-radius:12px;padding:10px 8px 9px;text-align:center;background:rgba(2,16,27,.6);transition:.2s;user-select:none}
+.agent:hover{border-color:var(--line2)}
+.agent.target{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy) inset,0 0 18px rgba(34,211,238,.25)}
+.agent .face{width:64px;height:64px;margin:0 auto 7px;border-radius:50%;position:relative;display:grid;place-items:center;font-weight:800;font-size:22px;color:#02101b;background:var(--c,#22d3ee);box-shadow:0 0 0 2px rgba(255,255,255,.06),0 0 18px color-mix(in srgb,var(--c,#22d3ee) 45%,transparent)}
+.agent .face img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.agent .face::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent}
+.agent.thinking .face::after{border-color:var(--warn);border-top-color:transparent;animation:spin 1s linear infinite}
+.agent.speaking .face::after{border-color:var(--cy);animation:pulse 0.9s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.12);opacity:.5}}
+.agent .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agent .tt{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agent .dot{position:absolute;top:8px;left:8px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.agent.thinking .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.agent .edit{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:8px;color:var(--dim);font-size:13px}
+.agent .edit:hover{color:var(--cy);background:#0a2333}
+.add-tile{display:grid;place-items:center;border:1px dashed var(--line2);border-radius:12px;color:var(--dim);min-height:128px;font-size:13px}
+.add-tile:hover{color:var(--cy);border-color:var(--cy)}
+
+/* ---------- center ---------- */
+.center{display:flex;flex-direction:column;gap:14px}
+.orb-wrap{position:relative;aspect-ratio:1;max-width:420px;width:100%;margin:0 auto}
+#orb{position:absolute;inset:0;width:100%;height:100%}
+.orb-core{position:absolute;inset:31%;border-radius:50%;display:grid;place-items:center;text-align:center;overflow:hidden;background:radial-gradient(circle at 50% 35%,#0e5c78,#05202f 70%);box-shadow:0 0 40px rgba(34,211,238,.35),inset 0 0 30px rgba(34,211,238,.35)}
+.orb-core img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.orb-core.face img{opacity:1}
+.orb-core .num{font-size:52px;font-weight:800;color:#e9fdff;text-shadow:0 0 18px var(--cy)}
+.orb-core .lbl{font-size:11px;color:var(--cy2);letter-spacing:.08em;margin-top:-6px}
+.orb-core.face .num,.orb-core.face .lbl{opacity:0}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:12px;color:var(--dim);padding:0 6px}
+.legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.card{background:linear-gradient(180deg,rgba(8,26,42,.95),rgba(6,19,31,.95));border:1px solid var(--line2);border-radius:var(--r);padding:12px}
+.msg-head{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.mini{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#02101b;background:var(--c,#22d3ee);overflow:hidden}
+.mini img{width:100%;height:100%;object-fit:cover}
+.msg-head b{display:block;font-size:14px}
+.msg-head small{color:var(--dim);font-size:11px}
+.msg-text{white-space:pre-wrap;color:#cdeefa}
+.opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.opt{padding:7px 11px;border-radius:999px;border:1px solid var(--line2);color:var(--cy2);font-size:13px;background:#041a28}
+.opt:hover{border-color:var(--cy)}
+.feed{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.feed .row{display:flex;gap:8px;align-items:flex-start}
+.feed .row .mini{width:28px;height:28px;font-size:12px}
+.feed .row.me{flex-direction:row-reverse}
+.feed .bubble{background:#05192a;border:1px solid var(--line);border-radius:12px;padding:7px 10px;max-width:85%;font-size:13px}
+.feed .row.me .bubble{background:#0a3246;border-color:#16607e;cursor:pointer}
+.feed .bubble small{display:block;color:var(--dim);font-size:11px;margin-bottom:2px}
+.feed-empty{color:var(--dim);font-size:13px;text-align:center;padding:14px}
+
+/* ---------- composer ---------- */
+.composer{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(3,11,20,.95) 30%)}
+.composer-in{max-width:900px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+.to{font-size:12px;color:var(--dim);margin:0 auto 6px;max-width:900px;display:flex;gap:6px;align-items:center}
+.to b{color:var(--cy2)}
+#text{flex:1;resize:none;max-height:120px;min-height:48px;background:#02101b;border:1px solid var(--line2);border-radius:14px;padding:13px 14px;outline:none}
+#text:focus{border-color:var(--cy)}
+#mic{width:56px;height:56px;border-radius:50%;flex:none;background:radial-gradient(circle at 50% 35%,#13a3c4,#0a4a60);border:1px solid #39c6e6;font-size:22px;box-shadow:0 0 22px rgba(34,211,238,.35);touch-action:none}
+#mic.rec{background:radial-gradient(circle at 50% 35%,#ef4444,#7f1d1d);border-color:#fca5a5;box-shadow:0 0 30px rgba(239,68,68,.6);animation:pulse 1s infinite}
+#send{height:48px}
+.hint{font-size:11px;color:var(--dim);text-align:center;margin-top:4px}
+
+/* ---------- modal ---------- */
+.modal{position:fixed;inset:0;background:rgba(1,6,12,.75);backdrop-filter:blur(4px);z-index:10;display:grid;place-items:center;padding:16px}
+.sheet{width:min(520px,100%);max-height:92vh;overflow:auto;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-radius:18px;padding:18px}
+.sheet h2{font-size:17px;margin-bottom:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label.l{display:block;font-size:12px;color:var(--dim);margin:10px 0 5px}
+.photo-pick{display:flex;gap:14px;align-items:center}
+.photo-pick .face{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;color:#02101b;background:var(--c,#22d3ee);overflow:hidden;flex:none}
+.photo-pick .face img{width:100%;height:100%;object-fit:cover}
+.actions{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0a2a3b;border:1px solid var(--line2);padding:10px 16px;border-radius:12px;z-index:20;max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+
+@media (max-width:1100px){
+  .grid{grid-template-columns:1fr}
+  .center{order:-1}
+  .orb-wrap{max-width:300px}
+}
+@media (max-width:520px){
+  .agents{grid-template-columns:repeat(3,1fr);gap:8px}
+  .agent .face{width:52px;height:52px;font-size:18px}
+  header .btn span{display:none}
+  .orb-wrap{max-width:230px}
+  .legend{display:none}
+  .feed{max-height:260px}
+}
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <form class="login-card" id="loginForm">
+    <h1>uz0 · ofis</h1>
+    <p>Virtual ofisga kirish uchun parolni kiriting</p>
+    <input class="field" id="pw" type="password" placeholder="Parol" autocomplete="current-password" autofocus>
+    <div class="err" id="loginErr"></div>
+    <button class="btn" style="width:100%;margin-top:6px">Kirish</button>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="brand"><b>UZ0</b><small>Virtual ofis</small></div>
+    <div class="chips" id="chips"></div>
+    <button class="btn ghost" id="muteBtn" title="Ovoz">🔊</button>
+    <button class="btn ghost" id="reportBtn">📋 <span>Hisobot</span></button>
+    <button class="btn" id="addBtn">➕ <span>Xodim qo‘shish</span></button>
+  </header>
+
+  <div class="grid">
+    <div class="col" id="colL"></div>
+    <div class="center">
+      <div class="orb-wrap">
+        <canvas id="orb"></canvas>
+        <div class="orb-core" id="core"><img id="coreImg" alt=""><div><div class="num" id="count">0</div><div class="lbl">xodim onlayn</div></div></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="card" id="lastCard">
+        <div class="feed-empty">Ismini aytib murojaat qiling: <b>“Sardor, bugun nima qilamiz?”</b><br>yoki hammaga: <b>“Hamma, yig‘ilish!”</b></div>
+      </div>
+      <div class="card"><div class="feed" id="feed"></div></div>
+    </div>
+    <div class="col" id="colR"></div>
+  </div>
+</div>
+
+<div class="composer hidden" id="composer">
+  <div class="to" id="toLine"></div>
+  <div class="composer-in">
+    <textarea id="text" rows="1" placeholder="Yozing yoki 🎤 ni bosib turib gapiring…"></textarea>
+    <button class="btn" id="send">➤</button>
+    <button id="mic" title="Bosib turib gapiring">🎤</button>
+  </div>
+  <div class="hint" id="hint">🎤 ni bosib turing, gapiring, qo‘yib yuboring</div>
+</div>
+
+<div class="modal hidden" id="modal">
+  <form class="sheet" id="agentForm">
+    <h2 id="mTitle">Yangi xodim</h2>
+    <div class="photo-pick">
+      <div class="face" id="mFace">?</div>
+      <div>
+        <button type="button" class="btn ghost" id="mPhotoBtn">📷 Yuz rasmini tanlash</button>
+        <div style="font-size:12px;color:var(--dim);margin-top:6px">Istalgan rasm: o‘zingiz, ukangiz yoki AI’da chizilgan yuz</div>
+        <input type="file" id="mPhoto" accept="image/*" class="hidden">
+      </div>
+    </div>
+    <div class="row2">
+      <div><label class="l">Ismi</label><input class="field" id="mName" maxlength="30" required placeholder="Masalan: Sardor"></div>
+      <div><label class="l">Sohasi</label><select class="field" id="mRole"></select></div>
+    </div>
+    <div class="row2">
+      <div><label class="l">Lavozimi (ixtiyoriy)</label><input class="field" id="mTitleIn" maxlength="40" placeholder="Masalan: Bosh yordamchi"></div>
+      <div><label class="l">Bo‘limi (ixtiyoriy)</label><input class="field" id="mDept" maxlength="40" placeholder=""></div>
+    </div>
+    <label class="l">Xarakteri va vazifasi</label>
+    <textarea class="field" id="mPersona" rows="4" maxlength="1200" placeholder=""></textarea>
+    <div class="row2">
+      <div><label class="l">Ovozi</label><select class="field" id="mVoice"></select></div>
+      <div><label class="l">Rangi</label><input class="field" id="mColor" type="color" value="#22d3ee" style="height:44px;padding:4px"></div>
+    </div>
+    <div class="err" id="mErr"></div>
+    <div class="actions">
+      <div style="display:flex;gap:8px"><button type="button" class="btn danger hidden" id="mDel">🗑 O‘chirish</button><button type="button" class="btn ghost" id="mTest">🔈 Ovozni sinash</button></div>
+      <div style="display:flex;gap:8px"><button type="button" class="btn ghost" id="mCancel">Bekor</button><button class="btn" id="mSave">Saqlash</button></div>
+    </div>
+  </form>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const S = { agents: [], roles: {}, voices: {}, status: {}, target: null, muted: false, busy: false, editing: null, photo: null };
+try { S.muted = localStorage.getItem('vo-muted') === '1'; } catch {}
+
+const api = async (path, opts = {}) => {
+  const res = await fetch(path, { credentials: 'same-origin', headers: opts.body && !(opts.body instanceof Blob) ? { 'content-type': 'application/json' } : {}, ...opts });
+  if (res.status === 401) { showLogin(); throw new Error('Parol kerak'); }
+  const type = res.headers.get('content-type') || '';
+  if (!type.includes('json')) { if (!res.ok) throw new Error('Xato ' + res.status); return res; }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Xato');
+  return data;
+};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const initials = n => String(n || '?').trim().slice(0, 1).toUpperCase();
+const faceHtml = a => a?.photo ? `<img src="/api/photo?id=${encodeURIComponent(a.id)}&v=${a.photo}" alt="">` : esc(initials(a?.name));
+const byId = id => S.agents.find(a => a.id === id);
+function toast(t, ms = 3200) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), ms); }
+
+// ---------- login ----------
+function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); $('composer').classList.add('hidden'); setTimeout(() => $('pw').focus(), 50); }
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginErr').textContent = '';
+  try { await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) }); $('pw').value = ''; start(); }
+  catch (err) { $('loginErr').textContent = err.message; }
+};
+
+async function start() {
+  const st = await fetch('/api/login').then(r => r.json()).catch(() => ({}));
+  if (!st.configured) { showLogin(); $('loginErr').textContent = 'Parol hali o‘rnatilmagan — sozlash.cmd ni ishga tushiring.'; return; }
+  if (!st.ok) return showLogin();
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('composer').classList.remove('hidden');
+  await load(); loadFeed();
+}
+
+async function load() {
+  const d = await api('/api/agents');
+  Object.assign(S, { agents: d.agents, roles: d.roles, voices: d.voices, status: d.status, max: d.max });
+  if (S.target && !byId(S.target)) S.target = null;
+  render();
+}
+
+// ---------- render ----------
+const DEPT_ORDER = ['Boshqaruv', 'Sotuv bo‘limi', 'Moliya va tahlil', 'Marketing', 'Mijozlar xizmati', 'Texnik bo‘lim', 'Boshqa'];
+function render() {
+  const s = S.status;
+  $('chips').innerHTML = [
+    ['AI', s.ai], ['Uzum', s.uzum], ['Telegram', s.telegram],
+  ].map(([n, on]) => `<span class="chip ${on ? 'on' : 'off'}">${on ? '●' : '○'} ${n}</span>`).join('');
+  $('muteBtn').textContent = S.muted ? '🔇' : '🔊';
+  $('count').textContent = S.agents.length;
+
+  const groups = {};
+  for (const a of S.agents) (groups[a.deptShown] ||= []).push(a);
+  const names = Object.keys(groups).sort((x, y) => (DEPT_ORDER.indexOf(x) + 1 || 99) - (DEPT_ORDER.indexOf(y) + 1 || 99));
+  const L = [], R = [];
+  names.forEach((n, i) => (i % 2 ? R : L).push(n));
+  const panel = (n, last) => `<section class="dept"><h3>${esc(n)} <span>${groups[n].length} xodim</span></h3><div class="agents">` +
+    groups[n].map(a => `<div class="agent ${S.target === a.id ? 'target' : ''}" data-id="${esc(a.id)}" style="--c:${esc(a.color)}">
+      <i class="dot"></i><button class="edit" data-edit="${esc(a.id)}" title="Tahrirlash">✎</button>
+      <div class="face">${faceHtml(a)}</div><div class="nm">${esc(a.name)}</div><div class="tt">${esc(a.emoji)} ${esc(a.titleShown)}</div></div>`).join('') +
+    (last ? `<button class="add-tile" data-add="1">➕<br>Xodim</button>` : '') + `</div></section>`;
+  $('colL').innerHTML = L.map((n, i) => panel(n, false)).join('');
+  $('colR').innerHTML = R.map(n => panel(n, false)).join('') + (S.agents.length < (S.max || 30) ? `<section class="dept"><h3>Jamoani kengaytirish</h3><div class="agents"><button class="add-tile" data-add="1">➕<br>Yangi xodim</button></div></section>` : '');
+  $('legend').innerHTML = names.slice(0, 6).map((n, i) => `<div><i style="background:${['#22d3ee', '#a78bfa', '#34d399', '#f472b6', '#fbbf24', '#60a5fa'][i]}"></i>${groups[n].length} — ${esc(n)}</div>`).join('');
+  const t = byId(S.target);
+  $('toLine').innerHTML = t ? `Kimga: <b>${esc(t.name)}</b> (${esc(t.titleShown)}) <button class="btn ghost" style="padding:2px 8px;font-size:11px" id="clearTo">✕</button>` : `Kimga: ismini ayting yoki xodimni bosing · standart — <b>${esc((S.agents.find(a => a.role === 'boss') || S.agents[0] || {}).name || '—')}</b>`;
+  if ($('clearTo')) $('clearTo').onclick = () => { S.target = null; render(); };
+}
+
+document.addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { e.stopPropagation(); return openEditor(byId(ed.dataset.edit)); }
+  if (e.target.closest('[data-add]')) return openEditor(null);
+  const ag = e.target.closest('.agent'); if (ag) { S.target = S.target === ag.dataset.id ? null : ag.dataset.id; render(); $('text').focus(); }
+});
+$('addBtn').onclick = () => openEditor(null);
+$('muteBtn').onclick = () => { S.muted = !S.muted; try { localStorage.setItem('vo-muted', S.muted ? '1' : '0'); } catch {} render(); if (S.muted) stopAudio(); };
+
+function setState(id, st) {
+  document.querySelectorAll(`.agent[data-id="${CSS.escape(id)}"]`).forEach(el => { el.classList.remove('thinking', 'speaking'); if (st) el.classList.add(st); });
+}
+
+// ---------- feed ----------
+async function loadFeed() {
+  try { const d = await api('/api/log'); renderFeed(d.log.reverse()); } catch {}
+}
+function renderFeed(items) {
+  const f = $('feed');
+  if (!items.length) { f.innerHTML = '<div class="feed-empty">Hali suhbat yo‘q</div>'; return; }
+  f.innerHTML = items.map(x => {
+    const a = byId(x.agentId); const me = x.who === 'siz';
+    return `<div class="row ${me ? 'me' : ''}">${me ? '' : `<div class="mini" style="--c:${esc(a?.color || '#22d3ee')}">${faceHtml(a || { name: x.who })}</div>`}
+      <div class="bubble" ${me ? `data-resend="${esc(x.text)}" title="Bosib tahrirlang"` : ''}><small>${esc(me ? 'Siz' : x.who)} · ${new Date(x.t).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit' })}</small>${esc(x.text)}</div></div>`;
+  }).join('');
+  f.scrollTop = f.scrollHeight;
+}
+$('feed').addEventListener('click', e => { const b = e.target.closest('[data-resend]'); if (b) { $('text').value = b.dataset.resend; $('text').focus(); autosize(); } });
+function pushFeed(who, text, agentId) {
+  const f = $('feed'); if (f.querySelector('.feed-empty')) f.innerHTML = '';
+  const a = byId(agentId); const me = who === 'siz';
+  f.insertAdjacentHTML('beforeend', `<div class="row ${me ? 'me' : ''}">${me ? '' : `<div class="mini" style="--c:${esc(a?.color)}">${faceHtml(a)}</div>`}<div class="bubble" ${me ? `data-resend="${esc(text)}"` : ''}><small>${esc(me ? 'Siz' : who)} · hozir</small>${esc(text)}</div></div>`);
+  f.scrollTop = f.scrollHeight;
+}
+function showLast(r) {
+  const a = byId(r.agentId) || { name: r.name, color: '#22d3ee' };
+  $('lastCard').innerHTML = `<div class="msg-head"><div class="mini" style="--c:${esc(a.color)}">${faceHtml(a)}</div><div><b>${esc(r.name)}</b><small>${esc(r.title || a.titleShown || '')}</small></div></div>
+    <div class="msg-text">${esc(r.text)}</div>${r.options?.length ? `<div class="opts">${r.options.map(o => `<button class="opt" data-opt="${esc(o)}" data-to="${esc(r.agentId)}">${esc(o)}</button>`).join('')}</div>` : ''}`;
+}
+$('lastCard').addEventListener('click', e => { const o = e.target.closest('[data-opt]'); if (o) send(o.dataset.opt, o.dataset.to); });
+
+// ---------- send ----------
+const autosize = () => { const t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; };
+$('text').addEventListener('input', () => { autosize(); cancelAuto(); });
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('send').onclick = () => send();
+
+async function send(textArg, toArg) {
+  const text = (textArg ?? $('text').value).trim();
+  if (!text || S.busy) return;
+  cancelAuto();
+  S.busy = true; $('text').value = ''; autosize();
+  pushFeed('siz', text);
+  const guess = S.agents.find(a => a.id === (toArg || S.target)) || S.agents.find(a => a.role === 'boss');
+  if (guess) setState(guess.id, 'thinking');
+  try {
+    const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ text, to: toArg || S.target }) });
+    if (guess) setState(guess.id, null);
+    for (const r of d.replies) { pushFeed(r.name, r.text, r.agentId); showLast(r); await say(r); }
+  } catch (e) { toast('⚠️ ' + e.message); if (guess) setState(guess.id, null); }
+  finally { S.busy = false; }
+}
+
+$('reportBtn').onclick = async () => {
+  if (S.busy) return; S.busy = true;
+  const boss = S.agents.find(a => a.role === 'boss') || S.agents[0];
+  if (boss) setState(boss.id, 'thinking');
+  toast('📋 Hisobot tayyorlanmoqda…', 2000);
+  try {
+    const r = await api('/api/report', { method: 'POST' });
+    if (boss) setState(boss.id, null);
+    const row = { agentId: r.agentId, name: r.name, text: r.text, voice: r.voice };
+    pushFeed(r.name, '📋 ' + r.text, r.agentId); showLast(row);
+    if (r.telegram) toast('✅ Telegramga ham yuborildi');
+    await say(row);
+  } catch (e) { toast('⚠️ ' + e.message); if (boss) setState(boss.id, null); }
+  finally { S.busy = false; }
+};
+
+// ---------- voice out ----------
+let audio = null, actx = null, analyser = null, level = 0;
+function stopAudio() { if (audio) { audio.pause(); audio = null; } }
+async function say(r) {
+  const a = byId(r.agentId);
+  if (S.muted) return;
+  try {
+    const res = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: r.text, voice: r.voice || a?.voice }) });
+    if (!res.ok) return;
+    const url = URL.createObjectURL(await res.blob());
+    stopAudio();
+    audio = new Audio(url);
+    try {
+      actx ||= new (window.AudioContext || window.webkitAudioContext)();
+      analyser = actx.createAnalyser(); analyser.fftSize = 256;
+      const src = actx.createMediaElementSource(audio); src.connect(analyser); analyser.connect(actx.destination);
+    } catch { analyser = null; }
+    if (a) { setState(a.id, 'speaking'); if (a.photo) { $('coreImg').src = `/api/photo?id=${encodeURIComponent(a.id)}&v=${a.photo}`; $('core').classList.add('face'); } }
+    await new Promise(ok => { audio.onended = ok; audio.onerror = ok; audio.play().catch(ok); });
+  } catch {} finally {
+    if (a) setState(a.id, null);
+    $('core').classList.remove('face'); analyser = null;
+  }
+}
+
+// ---------- voice in: hold to talk ----------
+let rec = null, chunks = [], autoTimer = null;
+const mic = $('mic');
+function cancelAuto() { if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; $('hint').textContent = '🎤 ni bosib turing, gapiring, qo‘yib yuboring'; } }
+async function startRec(e) {
+  e.preventDefault();
+  if (rec) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+    rec = new MediaRecorder(stream, type ? { mimeType: type } : {});
+    chunks = [];
+    rec.ondataavailable = ev => ev.data.size && chunks.push(ev.data);
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); handleAudio(new Blob(chunks, { type: rec.mimeType })); rec = null; };
+    rec.start(); mic.classList.add('rec'); $('hint').textContent = '🔴 Eshityapman… qo‘yib yuboring';
+    stopAudio();
+  } catch { toast('🎤 Mikrofonga ruxsat bering'); }
+}
+function stopRec() { if (rec && rec.state === 'recording') { rec.stop(); mic.classList.remove('rec'); $('hint').textContent = '⏳ Tanilmoqda…'; } }
+mic.addEventListener('pointerdown', startRec);
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => mic.addEventListener(ev, stopRec));
+
+async function handleAudio(blob) {
+  if (blob.size < 1500) { $('hint').textContent = 'Biroz uzunroq bosib turing'; return; }
+  const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+  try {
+    const { text } = await api('/api/stt', { method: 'POST', body: JSON.stringify({ audio: b64, type: blob.type }) });
+    if (!text) { $('hint').textContent = 'Ovoz eshitilmadi — yana bir bor bosib gapiring yoki yozing'; return; }
+    // Show what was heard; send in 1.5 s unless the owner taps to fix a word.
+    $('text').value = text; autosize();
+    $('hint').textContent = '✍️ Xato bo‘lsa, matnni bosib tuzating — 1.5 soniyada yuboriladi';
+    autoTimer = setTimeout(() => { autoTimer = null; $('hint').textContent = '🎤 ni bosib turing, gapiring, qo‘yib yuboring'; send(); }, 1500);
+  } catch (e) { $('hint').textContent = '⚠️ ' + e.message; }
+}
+$('text').addEventListener('focus', cancelAuto);
+
+// ---------- orb ----------
+const cv = $('orb'), g = cv.getContext('2d');
+function drawOrb(t) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.clientWidth * dpr, h = cv.clientHeight * dpr;
+  if (cv.width !== w) { cv.width = w; cv.height = h; }
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2;
+  if (analyser) { const d = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(d); level += ((d.reduce((s, v) => s + v, 0) / d.length) / 255 - level) * 0.3; } else level *= 0.92;
+  g.clearRect(0, 0, w, h);
+  const rings = [[0.96, 0.5, 60, 2], [0.86, -0.8, 18, 3], [0.76, 1.2, 40, 1.5], [0.68, -1.6, 8, 4]];
+  for (const [rr, sp, segs, lw] of rings) {
+    const rad = R * rr * (1 + level * 0.06);
+    g.lineWidth = lw * dpr; g.strokeStyle = `rgba(34,211,238,${0.35 + level * 0.5})`;
+    const step = (Math.PI * 2) / segs;
+    for (let i = 0; i < segs; i++) {
+      const a0 = i * step + t * 0.0003 * sp; if ((i * 7) % 5 === 0) continue;
+      g.beginPath(); g.arc(cx, cy, rad, a0, a0 + step * 0.6); g.stroke();
+    }
+  }
+  // voice waveform ring
+  const n = 90, base = R * 0.58;
+  g.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const amp = R * (0.012 + level * 0.12) * (Math.sin(a * 6 + t * 0.006) + Math.sin(a * 11 - t * 0.004)) / 2;
+    const x = cx + Math.cos(a) * (base + amp), y = cy + Math.sin(a) * (base + amp);
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.strokeStyle = `rgba(103,232,249,${0.5 + level * 0.5})`; g.lineWidth = 2 * dpr; g.shadowColor = '#22d3ee'; g.shadowBlur = 12 * dpr; g.stroke(); g.shadowBlur = 0;
+  // orbiting dot
+  const da = t * 0.0009; g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(cx + Math.cos(da) * R * 0.86, cy + Math.sin(da) * R * 0.86, 4 * dpr, 0, 7); g.fill();
+  requestAnimationFrame(drawOrb);
+}
+requestAnimationFrame(drawOrb);
+
+// ---------- editor ----------
+function openEditor(a) {
+  S.editing = a; S.photo = null;
+  $('mTitle').textContent = a ? `✎ ${a.name}` : 'Yangi xodim';
+  $('mRole').innerHTML = Object.entries(S.roles).map(([k, r]) => `<option value="${k}">${r.emoji} ${esc(r.label)}</option>`).join('');
+  $('mVoice').innerHTML = Object.entries(S.voices).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('mName').value = a?.name || ''; $('mRole').value = a?.role || 'custom';
+  $('mTitleIn').value = a?.title || ''; $('mDept').value = a?.dept || ''; $('mPersona').value = a?.persona || '';
+  $('mVoice').value = a?.voice || 'uz-UZ-SardorNeural'; $('mColor').value = a?.color || '#22d3ee';
+  $('mDel').classList.toggle('hidden', !a); $('mErr').textContent = '';
+  rolePlaceholders(); paintFace();
+  $('modal').classList.remove('hidden'); setTimeout(() => $('mName').focus(), 50);
+}
+function rolePlaceholders() { const r = S.roles[$('mRole').value] || {}; $('mPersona').placeholder = r.persona || ''; $('mDept').placeholder = r.dept || ''; $('mTitleIn').placeholder = r.label || ''; }
+function paintFace() {
+  const f = $('mFace'); f.style.setProperty('--c', $('mColor').value);
+  if (S.photo) f.innerHTML = `<img src="${S.photo}" alt="">`;
+  else if (S.editing?.photo) f.innerHTML = faceHtml(S.editing);
+  else f.textContent = initials($('mName').value);
+}
+$('mRole').onchange = rolePlaceholders; $('mColor').oninput = paintFace; $('mName').oninput = paintFace;
+$('mPhotoBtn').onclick = () => $('mPhoto').click();
+$('mPhoto').onchange = async () => {
+  const file = $('mPhoto').files[0]; if (!file) return;
+  const img = new Image(); img.src = URL.createObjectURL(file); await img.decode().catch(() => {});
+  const c = document.createElement('canvas'); c.width = c.height = 320;
+  const s = Math.min(img.naturalWidth, img.naturalHeight);
+  c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2.6, s, s, 0, 0, 320, 320);
+  S.photo = c.toDataURL('image/jpeg', 0.85); paintFace(); $('mPhoto').value = '';
+};
+$('mCancel').onclick = () => $('modal').classList.add('hidden');
+$('modal').onclick = e => { if (e.target === $('modal')) $('modal').classList.add('hidden'); };
+$('mTest').onclick = () => say({ agentId: null, text: `Salom! Men ${$('mName').value || 'yangi xodim'}man. Ishga tayyorman.`, voice: $('mVoice').value });
+$('mDel').onclick = async () => {
+  if (!S.editing || !confirm(`${S.editing.name} o‘chirilsinmi?`)) return;
+  try { await api('/api/agents?id=' + encodeURIComponent(S.editing.id), { method: 'DELETE' }); $('modal').classList.add('hidden'); await load(); } catch (e) { $('mErr').textContent = e.message; }
+};
+$('agentForm').onsubmit = async e => {
+  e.preventDefault(); $('mErr').textContent = ''; $('mSave').disabled = true;
+  const agent = { id: S.editing?.id, name: $('mName').value, role: $('mRole').value, title: $('mTitleIn').value, dept: $('mDept').value, persona: $('mPersona').value, voice: $('mVoice').value, color: $('mColor').value };
+  try { await api('/api/agents', { method: 'POST', body: JSON.stringify({ agent, photo: S.photo }) }); $('modal').classList.add('hidden'); await load(); toast('✅ Saqlandi'); }
+  catch (err) { $('mErr').textContent = err.message; }
+  finally { $('mSave').disabled = false; }
+};
+
+start();
+</script>
+</body>
+</html>
