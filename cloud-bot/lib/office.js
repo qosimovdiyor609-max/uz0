@@ -16,11 +16,11 @@ export function isOfficeQuestion(text) {
 }
 
 /** Returns [{ name, title, text }] or throws. */
-export async function askOffice(text) {
+export async function askOffice(text, voice = false) {
   const res = await fetch(`${URL_()}/api/ask`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-office-key': process.env.OFFICE_KEY },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, voice }),
     signal: AbortSignal.timeout(55000),
   });
   const data = await res.json().catch(() => ({}));

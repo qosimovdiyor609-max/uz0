@@ -19,6 +19,10 @@ http.createServer(async (req, res) => {
     res.status = c => { res.statusCode = c; return res; };
     return routes[path](req, res);
   }
-  res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.end(await readFile(new URL('../public/index.html', import.meta.url)));
+  const file = path === '/' ? 'index.html' : path.slice(1).replace(/\.\./g, '');
+  try {
+    const body = await readFile(new URL('../public/' + file, import.meta.url));
+    res.setHeader('content-type', file.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8');
+    res.end(body);
+  } catch { res.statusCode = 404; res.end('not found'); }
 }).listen(5055, () => console.log('http://localhost:5055'));

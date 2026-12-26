@@ -4,6 +4,7 @@ import { json, body } from '../lib/http.js';
 import { listAgents, log, titleOf } from '../lib/store.js';
 import { route } from '../lib/route.js';
 import { reply } from '../lib/agent.js';
+import { tidyTranscript } from '../lib/groq.js';
 import { handleConfirm } from '../lib/confirm.js';
 
 const same = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
@@ -12,8 +13,9 @@ export default async function handler(req, res) {
   const key = process.env.OFFICE_KEY;
   if (req.method !== 'POST' || !key || !same(req.headers['x-office-key'] || '', key)) return json(res, 401, { error: 'ruxsat yo‘q' });
   try {
-    const { text } = await body(req);
-    const msg = String(text || '').trim().slice(0, 1500);
+    const { text, voice } = await body(req);
+    let msg = String(text || '').trim().slice(0, 1500);
+    if (voice && msg) msg = await tidyTranscript(msg, (await listAgents()).map(a => a.name));
     if (!msg) return json(res, 400, { error: 'bo‘sh' });
     const confirmed = await handleConfirm(msg);
     if (confirmed) {

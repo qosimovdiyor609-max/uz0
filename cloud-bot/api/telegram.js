@@ -123,7 +123,7 @@ async function answerFromOffice(msg, input) {
   const chatId = msg.chat.id;
   const asked = input.transcript || input.content;
   let replies;
-  try { replies = await askOffice(asked); } catch (error) {
+  try { replies = await askOffice(asked, Boolean(input.transcript)); } catch (error) {
     await tg('sendMessage', { chat_id: chatId, text: `⚠️ Ofis javob bermadi: ${error.message.slice(0, 200)}` });
     return;
   }

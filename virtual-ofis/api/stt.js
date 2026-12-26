@@ -1,5 +1,5 @@
 import { json, body, guarded } from '../lib/http.js';
-import { transcribe } from '../lib/groq.js';
+import { transcribe, tidyTranscript } from '../lib/groq.js';
 import { listAgents } from '../lib/store.js';
 
 export default guarded(async (req, res) => {
@@ -10,6 +10,7 @@ export default guarded(async (req, res) => {
   if (bytes.length > 3_500_000) return json(res, 400, { error: 'Juda uzun yozuv' });
   const names = (await listAgents()).map(a => a.name);
   const ext = /mp4|m4a|aac/.test(type || '') ? 'm4a' : /ogg/.test(type || '') ? 'ogg' : 'webm';
-  const text = await transcribe(bytes, 'ovoz.' + ext, names);
-  return json(res, 200, { text });
+  const heard = await transcribe(bytes, 'ovoz.' + ext, names);
+  const text = await tidyTranscript(heard, names);
+  return json(res, 200, { text, heard });
 });

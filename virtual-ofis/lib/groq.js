@@ -54,13 +54,37 @@ export async function chat(messages, { tools = [], runTool } = {}) {
 
 export async function transcribe(bytes, filename = 'ovoz.webm', names = []) {
   const form = new FormData();
-  form.append('model', 'whisper-large-v3-turbo');
+  form.append('model', process.env.STT_MODEL || 'whisper-large-v3'); // full model: clearer Uzbek than turbo
   form.append('language', process.env.STT_LANGUAGE || 'uz');
   // Priming with the staff names helps Whisper spell them right.
-  form.append('prompt', `Assalomu alaykum. ${names.join(', ')}. Uzum, buyurtma, sotuv, foyda, hisobot. Rahmat.`);
+  form.append('prompt', `Assalomu alaykum. ${names.join(', ')}. Bugun Uzumda nechta zakaz tushdi? Savdo qancha bo‘ldi, umumiy summa necha so‘m? Hozir hisobda nechpul bor? Hisobot ber. Tovar qoldig‘ini ko‘paytir. Rahmat.`);
   form.append('file', new Blob([bytes]), filename);
   const res = await fetch(`${BASE}/audio/transcriptions`, { method: 'POST', headers: { authorization: `Bearer ${key()}` }, body: form });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('Ovozni tanib bo‘lmadi: ' + (data.error?.message || res.status));
   return String(data.text || '').trim();
+}
+
+/** Fix obvious speech-recognition slips (Uzbek Latin spelling, staff names), keeping the meaning. */
+export async function tidyTranscript(text, names = []) {
+  const raw = String(text || '').trim();
+  if (raw.length < 4 || !process.env.GROQ_API_KEY) return raw;
+  try {
+    const res = await fetch(`${BASE}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key()}` },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile', temperature: 0, max_tokens: 300,
+        messages: [
+          { role: 'system', content: `Sen ovozdan matnga o‘girilgan o‘zbekcha gapni tuzatuvchisan. Faqat aniq xato eshitilgan so‘zlarni to‘g‘ri o‘zbek lotin yozuviga tuzat, tinish belgilarini qo‘y. Ma’noni o‘zgartirma, qo‘shimcha so‘z qo‘shma, javob berma, savolga javob yozma. Xodimlar ismlari: ${names.join(', ')}. Tez-tez uchraydigan so‘zlar: Uzum, zakaz, buyurtma, savdo, sotuv, summa, so‘m, nechpul, balans, hisobot, qoldiq, tovar, do‘kon. Faqat tuzatilgan gapni qaytar.` },
+          { role: 'user', content: raw },
+        ],
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await res.json();
+    const out = String(data.choices?.[0]?.message?.content || '').trim().replace(/^["«]|["»]$/g, '');
+    // Guard: a "correction" that changed the length a lot is probably an answer, not a fix.
+    return out && out.length < raw.length * 1.6 + 20 && out.length > raw.length * 0.5 ? out : raw;
+  } catch { return raw; }
 }
