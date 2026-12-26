@@ -252,7 +252,7 @@ export async function probe() {
 }
 
 // ---------- stock changes: proposed by an agent, carried out only after the owner says "ha" ----------
-const skuView = it => ({ nom: it.productTitle || it.skuTitle || it.title || '', sku: it.skuTitle || '', barcode: String(it.barcode ?? ''), skuId: it.skuId, qoldiq: it.amount });
+const skuView = it => ({ nom: it.productTitle || it.skuTitle || it.title || '', sku: it.skuTitle || '', barcode: String(it.barcode ?? ''), skuId: it.skuId, kod: it.sellerSkuCode ? String(it.sellerSkuCode) : '', qoldiq: it.amount });
 
 async function findSku(query) {
   const q = String(query || '').trim().toLowerCase();
@@ -264,7 +264,7 @@ async function findSku(query) {
     const items = arr(list(d));
     for (const it of items) {
       const v = skuView(it);
-      if (v.barcode === q || String(v.skuId) === q) return { exact: v };
+      if (v.barcode === q || String(v.skuId) === q || (v.kod && v.kod.toLowerCase() === q)) return { exact: v };
       if (q.length >= 3 && `${v.nom} ${v.sku}`.toLowerCase().includes(q)) found.push(v);
     }
     if (items.length < 100) break;
