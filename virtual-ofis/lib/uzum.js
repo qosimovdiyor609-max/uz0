@@ -7,7 +7,28 @@ const TZ = 5 * 3600e3; // Tashkent
 
 export const hasUzum = () => Boolean(process.env.UZUM_API_TOKEN);
 
-async function get(path, query = {}) {
+// Uzum allows only about one request per second per token: calls go one by one, spaced out,
+// and a 429 is retried after a pause.
+const GAP = Number(process.env.UZUM_GAP_MS ?? 1100);
+let chain = Promise.resolve();
+let last = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function get(path, query = {}) {
+  const run = chain.then(async () => {
+    for (let attempt = 0; ; attempt++) {
+      const wait = last + GAP - Date.now();
+      if (wait > 0) await sleep(wait);
+      last = Date.now();
+      const out = await getOnce(path, query);
+      if (!out.retry || attempt >= 3) return out.retry ? { error: 'Uzum so‘rov limiti tugadi, birozdan keyin.' } : out;
+      await sleep(out.retry);
+    }
+  });
+  chain = run.catch(() => {});
+  return run;
+}
+
+async function getOnce(path, query) {
   if (!hasUzum()) return { error: 'Uzum ulanmagan: sozlash.cmd da Uzum API tokenini kiriting.' };
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
@@ -20,7 +41,10 @@ async function get(path, query = {}) {
   });
   const text = await res.text();
   if (res.status === 401 || res.status === 403) return { error: 'Uzum tokeni noto‘g‘ri yoki eskirgan.' };
-  if (res.status === 429) return { error: 'Uzum so‘rov limiti tugadi, birozdan keyin.' };
+  if (res.status === 429) {
+    if (Number(res.headers.get('x-ratelimit-remaining-per-day')) === 0) return { error: 'Uzum kunlik so‘rov limiti tugadi, ertaga.' };
+    return { retry: Math.min(5000, (Number(res.headers.get('retry-after')) || 1.5) * 1000) };
+  }
   if (!res.ok) return { error: `Uzum ${res.status} xato qaytardi${res.status === 400 && text.startsWith('<') ? ' (server so‘rovni qabul qilmadi)' : ''}.` };
   try { return JSON.parse(text); } catch { return { error: 'Uzum javobini o‘qib bo‘lmadi' }; }
 }
@@ -65,6 +89,15 @@ const sample = items => items.slice(0, 4).map(it => {
 });
 
 export async function summary(per = 'today') {
+  const cacheKey = 'vo:uzum:sum:' + per;
+  const cached = await getJ(cacheKey);
+  if (cached) return cached;
+  const out = await buildSummary(per);
+  if (!out.error && !out.xatolar) await setJ(cacheKey, out, 300);
+  return out;
+}
+
+async function buildSummary(per) {
   const s = await shops();
   if (s.error) return s;
   const [from, to] = period(per);
@@ -72,11 +105,9 @@ export async function summary(per = 'today') {
   const sItems = [], eItems = [], errors = [];
   let created = 0, createdKnown = false;
   for (const shop of s) {
-    const [sales, expenses, count] = await Promise.all([
-      get('/v1/finance/orders', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 }),
-      get('/v1/finance/expenses', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 }),
-      get('/v2/fbs/orders/count', { shopIds: shop.id, status: 'CREATED' }),
-    ]);
+    const sales = await get('/v1/finance/orders', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 });
+    const expenses = await get('/v1/finance/expenses', { shopIds: shop.id, dateFrom: from, dateTo: to, page: 0, size: 100 });
+    const count = await get('/v2/fbs/orders/count', { shopIds: shop.id, status: 'CREATED' });
     if (sales.error) errors.push(`${shop.name}: sotuvlar — ${sales.error}`); else sItems.push(...arr(list(sales)));
     if (expenses.error) errors.push(`${shop.name}: xarajatlar — ${expenses.error}`); else eItems.push(...arr(list(expenses)));
     const n = count.error ? null : Number(count.payload ?? count);
@@ -139,6 +170,7 @@ export async function probe() {
       const [from, to] = period('7d');
       perShop = [];
       for (const sh of list2.slice(0, 5)) {
+        await sleep(GAP);
         const r2 = await fetch(`${BASE}/v1/finance/orders?shopIds=${sh.id ?? sh.shopId}&dateFrom=${from}&dateTo=${to}&page=0&size=1`, { headers: { Authorization: process.env.UZUM_API_TOKEN }, signal: AbortSignal.timeout(15000) });
         perShop.push({ shop: sh.id ?? sh.shopId, keys: Object.keys(sh).slice(0, 8), finance: r2.status });
       }

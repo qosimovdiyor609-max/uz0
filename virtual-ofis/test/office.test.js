@@ -5,6 +5,7 @@ process.env.PANEL_PASSWORD = 'sirli-parol';
 process.env.GROQ_API_KEY = 'test';
 process.env.UZUM_API_TOKEN = 'uzum-test';
 process.env.CRON_SECRET = 'cron';
+process.env.UZUM_GAP_MS = '0';
 
 const { _memReset } = await import('../lib/db.js');
 const { route } = await import('../lib/route.js');
