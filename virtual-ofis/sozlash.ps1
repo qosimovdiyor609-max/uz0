@@ -82,12 +82,14 @@ $uz = Read-Secret "4) Uzum seller API tokeni (seller.uzum.uz -> Sozlamalar -> AP
 if (-not [string]::IsNullOrWhiteSpace($uz)) { Set-Value 'UZUM_API_TOKEN' $uz }
 
 $tg = Read-Secret "5) Ertalabki hisobot uchun Telegram bot tokeni (bo'sh = keyin)"
+if (-not [string]::IsNullOrWhiteSpace($tg) -and $tg.Trim() -notmatch '^\d{6,12}:[A-Za-z0-9_-]{30,}$') {
+    Write-Host "   Bu Telegram bot tokeniga o'xshamaydi - hozircha o'tkazib yuboraman (keyin qayta sozlash mumkin)." -ForegroundColor Yellow
+    $tg = ''
+}
 if (-not [string]::IsNullOrWhiteSpace($tg)) {
-    if ($tg.Trim() -notmatch '^\d{6,12}:[A-Za-z0-9_-]{30,}$') { throw "Bu bot tokeniga o'xshamaydi" }
     Set-Value 'TG_BOT_TOKEN' $tg
     $chat = Read-Host "   Sizning Telegram ID raqamingiz"
-    if ($chat.Trim() -notmatch '^-?\d{5,15}$') { throw "ID faqat raqam" }
-    Set-Value 'TG_CHAT_ID' $chat
+    if ($chat.Trim() -match '^-?\d{5,15}$') { Set-Value 'TG_CHAT_ID' $chat } else { Write-Host "   ID faqat raqam bo'ladi - o'tkazib yuborildi." -ForegroundColor Yellow }
     Write-Host "   Eslatma: o'sha botga Telegramda bir marta /start bosing." -ForegroundColor Yellow
 }
 
