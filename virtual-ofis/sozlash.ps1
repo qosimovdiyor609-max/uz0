@@ -25,15 +25,29 @@ function From-EnvFile($path, $name) {
 }
 
 # Ma'lumotlar bazasi: bot-yaratuvchi'dagi Upstash bazasidan foydalanamiz (kalitlar "vo:" bilan ajratilgan).
-if ($envList -notmatch 'KV_REST_API_URL') {
-    $kvFile = Join-Path $PSScriptRoot '..\bot-yaratuvchi\.env.local'
-    if (-not (Test-Path $kvFile)) { Push-Location (Join-Path $PSScriptRoot '..\bot-yaratuvchi'); cmd /c "npx --yes vercel env pull .env.local --yes >nul 2>&1"; Pop-Location }
-    $kvUrl = From-EnvFile $kvFile 'KV_REST_API_URL'
-    $kvTok = From-EnvFile $kvFile 'KV_REST_API_TOKEN'
-    if (-not $kvUrl -or -not $kvTok) { throw "Bazani topib bo'lmadi: bot-yaratuvchi papkasida sozlash.cmd ni avval ishga tushiring" }
-    Set-Value 'KV_REST_API_URL' $kvUrl
-    Set-Value 'KV_REST_API_TOKEN' $kvTok
-    Write-Host "Ma'lumotlar bazasi ulandi." -ForegroundColor Green
+function Pull-Prod($folder) {
+    $tmp = Join-Path $env:TEMP ("vo-" + [guid]::NewGuid().ToString() + ".env")
+    Push-Location (Join-Path $PSScriptRoot $folder)
+    cmd /c "npx --yes vercel env pull `"$tmp`" --environment=production --yes >nul 2>&1"
+    Pop-Location
+    return $tmp
+}
+if ($envList -notmatch 'KV_REST_API_URL|UPSTASH_REDIS_REST_URL') {
+    Write-Host "Ma'lumotlar bazasini ulayapman..." -ForegroundColor Cyan
+    $tmp = Pull-Prod '..\bot-yaratuvchi'
+    $kvUrl = From-EnvFile $tmp 'KV_REST_API_URL'; if (-not $kvUrl) { $kvUrl = From-EnvFile $tmp 'UPSTASH_REDIS_REST_URL' }
+    $kvTok = From-EnvFile $tmp 'KV_REST_API_TOKEN'; if (-not $kvTok) { $kvTok = From-EnvFile $tmp 'UPSTASH_REDIS_REST_TOKEN' }
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if ($kvUrl -and $kvTok) {
+        Set-Value 'KV_REST_API_URL' $kvUrl
+        Set-Value 'KV_REST_API_TOKEN' $kvTok
+        Write-Host "Ma'lumotlar bazasi ulandi." -ForegroundColor Green
+    } else {
+        Write-Host "`nBazani avtomatik ulab bo'lmadi. Brauzerda: virtual-ofis -> Storage -> 'upstash-kv-fuchsia-pocket' ni tanlab 'Connect' bosing," -ForegroundColor Yellow
+        Write-Host "keyin shu sozlash.cmd ni qayta ishga tushiring." -ForegroundColor Yellow
+        Start-Process "https://vercel.com/diyorbek10/virtual-ofis/stores"
+        exit 1
+    }
 }
 
 Write-Host "`n(Bo'sh qoldirsangiz, eskisi o'zgarmaydi. Yozganingiz ekranda ko'rinmaydi.)" -ForegroundColor Yellow
@@ -48,9 +62,9 @@ if (-not [string]::IsNullOrWhiteSpace($owner)) { Set-Value 'OWNER_NAME' $owner }
 
 $groq = Read-Secret "3) Groq API kaliti (bo'sh qoldirsangiz, Jarves'nikini olaman)"
 if ([string]::IsNullOrWhiteSpace($groq) -and $envList -notmatch 'GROQ_API_KEY') {
-    $jf = Join-Path $PSScriptRoot '..\uz0-bot\.env.local'
-    if (-not (Test-Path $jf)) { Push-Location (Join-Path $PSScriptRoot '..\uz0-bot'); cmd /c "npx --yes vercel env pull .env.local --yes >nul 2>&1"; Pop-Location }
+    $jf = Pull-Prod '..\uz0-bot'
     $groq = From-EnvFile $jf 'GROQ_API_KEY'
+    Remove-Item $jf -ErrorAction SilentlyContinue
     if ($groq) { Write-Host "Jarves'ning Groq kaliti olindi." -ForegroundColor Green }
 }
 if (-not [string]::IsNullOrWhiteSpace($groq)) { Set-Value 'GROQ_API_KEY' $groq }
