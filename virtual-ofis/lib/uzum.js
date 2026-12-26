@@ -40,7 +40,8 @@ async function getOnce(path, query) {
     signal: AbortSignal.timeout(15000),
   });
   const text = await res.text();
-  if (res.status === 401 || res.status === 403) return { error: 'Uzum tokeni noto‘g‘ri yoki eskirgan.' };
+  if (res.status === 401) return { error: 'Uzum tokeni noto‘g‘ri yoki eskirgan.' };
+  if (res.status === 403) return { error: 'tokenda bu do‘konga ruxsat yo‘q (seller kabinetida tokenga shu do‘konni ham bering)' };
   if (res.status === 429) {
     if (Number(res.headers.get('x-ratelimit-remaining-per-day')) === 0) return { error: 'Uzum kunlik so‘rov limiti tugadi, ertaga.' };
     return { retry: Math.min(5000, (Number(res.headers.get('retry-after')) || 1.5) * 1000) };
