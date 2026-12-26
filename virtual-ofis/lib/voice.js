@@ -24,12 +24,13 @@ async function google(text, voice) {
   return Buffer.concat(parts);
 }
 
+export const lastTts = { engine: null, error: null };
 /** MP3 bytes or null. */
 export async function speak(text, voice = 'uz-UZ-SardorNeural') {
   const clean = forSpeech(text);
   if (!clean) return null;
   for (const engine of [edge, google]) {
-    try { return await engine(clean, voice); } catch (e) { console.error('tts', engine.name, e.message); }
+    try { const b = await engine(clean, voice); lastTts.engine = engine.name; return b; } catch (e) { lastTts.error = engine.name + ': ' + e.message; console.error('tts', engine.name, e.message); }
   }
   return null;
 }

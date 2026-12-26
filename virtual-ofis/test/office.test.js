@@ -148,3 +148,22 @@ test('daily report via cron secret, refused without it', async () => {
 test('splitOptions handles plain text', () => {
   assert.deepEqual(splitOptions('Salom'), { text: 'Salom', options: [] });
 });
+
+test('closed shop can be switched off by an agent tool; never "tushunmadim"', async () => {
+  const { setShopActive, shops, shopList } = await import('../lib/uzum.js');
+  const res = await setShopActive('mening do‘konim', false);
+  assert.equal(res.ok, true);
+  assert.equal((await shops()).length, 0);
+  assert.match(JSON.stringify(await shopList()), /o‘chirilgan/);
+  await setShopActive('77', true);
+  assert.equal((await shops()).length, 1);
+  groqReplies = [{ content: 'Kechirasiz, tushunmadim. Savolingizni aniqroq yozing.' }, { content: 'Do‘kon chiqarildi.' }];
+  const out = (await call(chatApi, { method: 'POST', body: { text: 'Sardor, men nima dedim' } })).json();
+  assert.equal(out.replies[0].text, 'Do‘kon chiqarildi.');
+});
+
+test('balance sums seller profit for payout statuses', async () => {
+  const { balance } = await import('../lib/uzum.js');
+  const b = await balance();
+  assert.match(b.yechib_olishga_tayyor, /127 500 so‘m/);
+});

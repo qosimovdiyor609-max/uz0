@@ -1,5 +1,5 @@
 // Uzum Market seller OpenAPI — read-only. Agents may look, never change orders, stock or prices.
-import { getJ, setJ } from './db.js';
+import { r, getJ, setJ } from './db.js';
 
 const BASE = 'https://api-seller.uzum.uz/api/seller-openapi';
 const DAY = 86400e3;
@@ -53,13 +53,81 @@ async function getOnce(path, query) {
 const list = d => (Array.isArray(d) ? d : d?.payload?.content || d?.payload?.orders || d?.payload?.orderItems || d?.payload?.items || d?.content || d?.orders || d?.orderItems || d?.items || d?.payload || []);
 const arr = x => (Array.isArray(x) ? x : []);
 
-export async function shops() {
+async function allShops() {
   const cached = await getJ('vo:uzum:shops');
   if (cached) return cached;
   const d = await get('/v1/shops');
   if (d.error) return d;
   const out = arr(list(d)).map(s => ({ id: s.id ?? s.shopId, name: s.name ?? s.shopTitle ?? s.title }));
   await setJ('vo:uzum:shops', out, 3600);
+  return out;
+}
+
+/** Shops the owner has not switched off (closed shops are skipped everywhere). */
+export async function shops() {
+  const all = await allShops();
+  if (all.error) return all;
+  const skip = (await getJ('vo:uzum:skip', [])).map(String);
+  return all.filter(x => !skip.includes(String(x.id)));
+}
+
+const normName = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+async function findShop(name) {
+  const all = await allShops();
+  if (all.error) return all;
+  const n = normName(name);
+  const hit = all.find(x => String(x.id) === String(name).trim()) || all.find(x => normName(x.name) === n) || all.find(x => n && (normName(x.name).includes(n) || n.includes(normName(x.name))));
+  return hit || { error: 'Bunday do‘kon topilmadi. Do‘konlar: ' + all.map(x => x.name).join(', ') };
+}
+
+export async function shopList() {
+  const all = await allShops();
+  if (all.error) return all;
+  const skip = (await getJ('vo:uzum:skip', [])).map(String);
+  return { dokonlar: all.map(x => ({ nom: x.name, id: x.id, holat: skip.includes(String(x.id)) ? 'o‘chirilgan (hisobga olinmaydi)' : 'faol' })) };
+}
+
+async function clearCache() { await r('DEL', 'vo:uzum:sum:today', 'vo:uzum:sum:yesterday', 'vo:uzum:sum:7d', 'vo:uzum:sum:30d', 'vo:uzum:balance'); }
+
+/** Only changes this office's own list — nothing changes on Uzum. */
+export async function setShopActive(name, active) {
+  const shop = await findShop(name);
+  if (shop.error) return shop;
+  const skip = new Set((await getJ('vo:uzum:skip', [])).map(String));
+  active ? skip.delete(String(shop.id)) : skip.add(String(shop.id));
+  await setJ('vo:uzum:skip', [...skip]);
+  await clearCache();
+  return { ok: true, dokon: shop.name, holat: active ? 'yana hisobga olinadi' : 'endi hisobotlarda hisobga olinmaydi (Uzumda hech narsa o‘zgarmadi)' };
+}
+
+export const som = n => (n == null ? null : Math.round(n).toLocaleString('ru-RU').replace(/\s/g, ' ') + ' so‘m');
+
+/** Money on the seller account: sold items waiting for payout, and items still processing. */
+export async function balance() {
+  const cached = await getJ('vo:uzum:balance');
+  if (cached) return cached;
+  const s = await shops();
+  if (s.error) return s;
+  const res = { tayyor: 0, jarayonda: 0, taxminiy: false, xatolar: [] };
+  const from = Date.now() - 120 * DAY;
+  for (const shop of s) {
+    for (const [status, field] of [['TO_WITHDRAW', 'tayyor'], ['PROCESSING', 'jarayonda']]) {
+      for (let page = 0; page < 8; page++) {
+        const d = await get('/v1/finance/orders', { shopIds: shop.id, statuses: status, dateFrom: from, dateTo: Date.now(), page, size: 100 });
+        if (d.error) { res.xatolar.push(`${shop.name}: ${d.error}`); break; }
+        const items = arr(list(d));
+        res[field] += sumBy(items, [/sellerProfit/i, /profit/i]) || 0;
+        if (items.length < 100) break;
+        if (page === 7) res.taxminiy = true;
+      }
+    }
+  }
+  const out = {
+    yechib_olishga_tayyor: som(res.tayyor), jarayonda: som(res.jarayonda), jami: som(res.tayyor + res.jarayonda),
+    dokonlar: s.map(x => x.name), izoh: 'Oxirgi 120 kunlik sotuvlardan sotuvchi foydasi bo‘yicha hisoblandi.' + (res.taxminiy ? ' Ro‘yxat juda uzun, taxminiy.' : ''),
+    ...(res.xatolar.length ? { xatolar: res.xatolar.slice(0, 4) } : {}),
+  };
+  if (!res.xatolar.length) await setJ('vo:uzum:balance', out, 600);
   return out;
 }
 
@@ -121,6 +189,7 @@ async function buildSummary(per) {
       tushum: sumBy(sItems, [/^sellPrice$/i, /^price$/i, /amount/i]),
       komissiya: sumBy(sItems, [/commission/i]),
       sof_foyda: sumBy(sItems, [/sellerProfit/i, /profit/i]),
+      matn: `tushum ${som(sumBy(sItems, [/^sellPrice$/i, /^price$/i, /amount/i])) || '0 so‘m'}, komissiya ${som(sumBy(sItems, [/commission/i])) || '0 so‘m'}, sof foyda ${som(sumBy(sItems, [/sellerProfit/i, /profit/i])) || '0 so‘m'}`,
       namunalar: sample(sItems),
     },
     xarajatlar: { soni: eItems.length, jami: sumBy(eItems, [/^paymentPrice$/i, /^amount$/i, /price/i]), namunalar: sample(eItems) },
