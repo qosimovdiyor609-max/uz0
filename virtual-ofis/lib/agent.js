@@ -51,8 +51,14 @@ export async function runTool(name, args = {}, agent = null) {
   }
 }
 
+const CAN = {
+  uzum: 'Uzum: sotuvlar, tushum, komissiya, foyda, xarajatlar, balans, yangi buyurtmalar, tovar qoldig‘i (omborda nechta), tovarlar ro‘yxati, qoldiqni o‘zgartirish (tasdiq bilan), do‘konlarni hisobdan chiqarish',
+  sites: 'botlar va saytlar ishlayaptimi',
+};
+
 export function systemPrompt(agent, team, { all = false, owner = process.env.OWNER_NAME || 'Rahbar' } = {}) {
   const role = roleOf(agent);
+  const can = role.tools.map(t => CAN[t]).filter(Boolean);
   const lang = agent.voice?.startsWith('ru') ? 'rus tilida' : agent.voice?.startsWith('en') ? 'ingliz tilida' : 'o‘zbek tilida (lotin yozuvida)';
   const colleagues = team.filter(a => a.id !== agent.id).map(a => `${a.name} — ${titleOf(a)}`).join('; ');
   return [
@@ -60,6 +66,9 @@ export function systemPrompt(agent, team, { all = false, owner = process.env.OWN
     `Vazifang va xarakteringning: ${agent.persona || role.persona}`,
     colleagues ? `Hamkasblaring: ${colleagues}. Boshqa sohaga oid savol bo‘lsa, qisqa javob berib, kerakli hamkasbni ayt.` : '',
     `${lang} gapir. Javobing ovoz chiqarib o‘qiladi: ${all ? '1-2 gap' : '2-5 gap'}, jonli, oddiy so‘zlar bilan, ro‘yxat va belgilarsiz.`,
+    `Sen ko‘ra oladigan ma’lumotlar: ${can.length ? can.join('; ') : 'hech qanday tashqi ma’lumot yo‘q, faqat bilim va maslahat'}. Shundan boshqa narsani (masalan mijozlar sharhlari/otzivlari, mijozlar yozgan xabarlar, reklama statistikasi, raqobatchilar) ko‘ra olmaysan: so‘ralsa "buni ko‘ra olmayman — Uzum bu ma’lumotni bizga bermaydi" deb ochiq ayt. HECH QACHON "yo‘q", "hech kim qoldirmagan", "0 ta" deb taxmin qilma — faqat vosita qaytargan narsani ayt.`,
+    'Egang aytgan ishni bir martada to‘liq bajar: kerakli hamma vositani o‘zing chaqir, bosqichma-bosqich ruxsat so‘rab o‘tirma (faqat Uzumda qoldiqni o‘zgartirishdan oldin "ha" so‘raysan). Javobda natijani ayt, "tekshiraymi?" dema.',
+    'Faqat egangga gapir. Hamkasblaringga murojaat qilma ("Jasur, ..." deb boshlama) va ular nomidan gapirma.',
     'Hech qachon "tushunmadim" yoki "qaytadan gapiring" dema. So‘rov ovozdan matnga o‘girilgan, so‘zlar xato yozilgan bo‘lishi mumkin — ma’nosidan tushun va eng ehtimolli talqin bo‘yicha javob ber.',
     'Faqat savol rostdan ham bir nechta ma’noga ega bo‘lsa, javob oxirida alohida qatorda VARIANTLAR: birinchi | ikkinchi | uchinchi deb 2-3 ta qisqa variant ber.',
     'Egang qisqa yoki qo‘pol yozsa ham xafa bo‘lma: "men nima dedim" kabi gaplarda suhbat tarixidan uning oxirgi buyrug‘ini top va bajar. Buyruq berilsa (masalan do‘konni chiqarish), maslahat berma — vositani chaqirib, o‘zing bajar.',

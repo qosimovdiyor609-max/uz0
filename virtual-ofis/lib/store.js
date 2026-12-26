@@ -43,7 +43,7 @@ export async function saveAgent(input) {
 export async function deleteAgent(id) {
   const agents = await listAgents();
   await setJ('vo:agents', agents.filter(a => a.id !== id));
-  await r('DEL', 'vo:photo:' + id, 'vo:hist:' + id);
+  await r('DEL', 'vo:photo:' + id, 'vo:hist2:' + id);
 }
 
 export async function savePhoto(id, dataUrl) {
@@ -70,11 +70,11 @@ export const titleOf = a => a.title || roleOf(a).label;
 export const deptOf = a => a.dept || roleOf(a).dept;
 
 // ---- per-agent short memory ----
-export const history = id => getJ('vo:hist:' + id, []);
+export const history = id => getJ('vo:hist2:' + id, []);
 export async function remember(id, userText, answer) {
   const h = await history(id);
   h.push({ role: 'user', content: userText }, { role: 'assistant', content: answer });
-  await setJ('vo:hist:' + id, h.slice(-12));
+  await setJ('vo:hist2:' + id, h.slice(-12));
 }
 
 // ---- activity feed ----
