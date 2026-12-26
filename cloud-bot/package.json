@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "edge-tts-universal": "1.4.0",
+    "msedge-tts": "2.1.1",
     "libphonenumber-js": "^1.13.18",
     "telegram": "2.26.22"
   }

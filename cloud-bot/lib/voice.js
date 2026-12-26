@@ -23,10 +23,33 @@ async function edgeVoice(text) {
   return Buffer.from(await result.audio.arrayBuffer());
 }
 
+/** msedge-tts reaches the same Edge neural voices and answers fast from Vercel. */
+async function msEdgeVoice(text) {
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await import('msedge-tts');
+  const voice = process.env.TTS_VOICE || (isCyrillic(text) ? 'ru-RU-DmitryNeural' : 'uz-UZ-SardorNeural');
+  const tts = new MsEdgeTTS();
+  await withTimeout(tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3), 6000);
+  // SSML: XML characters must not reach the service.
+  const out = tts.toStream(text.replace(/&/g, ' va ').replace(/[<>]/g, ' '), { rate: '+5%' });
+  const stream = out.audioStream || out;
+  const chunks = [];
+  await withTimeout(new Promise((resolve, reject) => {
+    stream.on('data', (c) => chunks.push(c));
+    stream.on('end', resolve);
+    stream.on('close', resolve);
+    stream.on('error', reject);
+  }), 20000);
+  tts.close?.();
+  const audio = Buffer.concat(chunks);
+  if (audio.length < 1000) throw new Error('empty audio');
+  return audio;
+}
+
 /** Google Translate speech: up to ~200 characters per request, so long text is spoken in pieces. */
 async function googleVoice(text) {
   const chunks = text.match(/.{1,190}(?:\s|$)/g) || [text];
-  const languages = isCyrillic(text) ? ['ru'] : ['uz', 'tr'];
+  // No Uzbek voice there, and Turkish reading Uzbek sounds robotic: Google only speaks Russian.
+  const languages = isCyrillic(text) ? ['ru'] : [];
   for (const language of languages) {
     try {
       const parts = [];
@@ -55,7 +78,7 @@ async function googleVoice(text) {
 export async function speak(text) {
   const clean = forSpeech(text);
   if (!clean) return null;
-  for (const engine of [edgeVoice, googleVoice]) {
+  for (const engine of [msEdgeVoice, msEdgeVoice, edgeVoice, googleVoice]) {
     try {
       return await engine(clean);
     } catch (error) {
