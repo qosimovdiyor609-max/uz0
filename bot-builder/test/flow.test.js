@@ -310,3 +310,42 @@ test('language: russian user gets russian menu, templates and token help', async
   await handleMain(msg(u, 'salom'), BASE);
   assert.match(last(), /Use the buttons/);
 });
+
+test('extra admins: owner adds by @username, admin gets panel and orders, cannot manage admins, owner removes', async () => {
+  const owner = await makeShop();
+  const helper = user(8, 'Vali');
+  await handleChild('200000002', msg(helper, '/start'));
+  await handleChild('200000002', msg(helper, '/admin'));
+  assert.match(last(), /faqat bot egasi/);
+  await handleChild('200000002', msg(owner, '/admin'));
+  assert.match(JSON.stringify(calls.at(-1).params.reply_markup), /a:adm/);
+  await handleChild('200000002', cb(owner, 'a:adm_add'));
+  await handleChild('200000002', msg(owner, '@user8'));
+  assert.ok(texts().some(t => /Vali.*admin qilindi/.test(t)));
+  assert.ok(calls.some(c => c.method === 'sendMessage' && c.params.chat_id === '8' && /admin/.test(c.params.text)), 'new admin notified');
+  calls = [];
+  await handleChild('200000002', msg(helper, '/admin'));
+  assert.match(last(), /admin panel/);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1).params.reply_markup), /a:adm"/);
+  await handleChild('200000002', cb(helper, 'a:adm_add'));
+  assert.ok(calls.some(c => c.method === 'answerCallbackQuery' && /egasi/.test(c.params.text || '')));
+  // orders go to both
+  await handleChild('200000002', cb(owner, 't:add'));
+  await handleChild('200000002', msg(owner, '-'));
+  await handleChild('200000002', msg(owner, 'Olma'));
+  await handleChild('200000002', msg(owner, '1000'));
+  const c = user(9, 'Mijoz');
+  await handleChild('200000002', msg(c, '/start'));
+  await handleChild('200000002', msg(c, '🛍 Katalog'));
+  const add = calls.filter(x => x.method === 'sendMessage').at(-1).params.reply_markup.inline_keyboard[0][0].callback_data;
+  await handleChild('200000002', cb(c, add));
+  await handleChild('200000002', cb(c, 'u:order'));
+  await handleChild('200000002', msg(c, '', { contact: { phone_number: '+998901234567' } }));
+  await handleChild('200000002', msg(c, 'Manzil'));
+  const to = calls.filter(x => x.method === 'sendMessage' && /Buyurtma #1/.test(x.params.text)).map(x => String(x.params.chat_id));
+  assert.deepEqual(to.sort(), ['2', '8']);
+  await handleChild('200000002', cb(owner, 'a:adm_del:8'));
+  calls = [];
+  await handleChild('200000002', msg(helper, '/admin'));
+  assert.match(last(), /faqat bot egasi/);
+});

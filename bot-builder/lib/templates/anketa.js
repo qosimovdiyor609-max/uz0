@@ -58,7 +58,7 @@ export default {
       const no = await r('INCR', ctx.k('appno'));
       const who = ctx.from.username ? '@' + esc(ctx.from.username) : `<a href="tg://user?id=${ctx.uid}">${esc(ctx.from.first_name)}</a>`;
       const body = qs.map((q, i) => `<b>${esc(q)}</b>\n${esc(answers[i])}`).join('\n\n');
-      await ctx.send(`📥 <b>Yangi ariza #${no}</b> — ${who}\n\n${body}`, {}, ctx.ownerId).catch(() => {});
+      await ctx.notify(`📥 <b>Yangi ariza #${no}</b> — ${who}\n\n${body}`);
       return ctx.send('✅ Arizangiz qabul qilindi! Tez orada javob beramiz.', MENU);
     }
     if (ctx.text === '📝 Ariza topshirish') {

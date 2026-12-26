@@ -84,7 +84,7 @@ export async function handleChild(botId, update) {
 async function sendStart(ctx, tpl) {
   const cfg = await ctx.cfg();
   let text = startText(cfg, ctx, tpl.startText) + (await footer(ctx));
-  if (ctx.isOwner) text += '\n\n⚙️ Siz bot egasisiz: boshqaruv uchun /admin';
+  if (ctx.isOwner) text += ctx.isRealOwner ? '\n\n⚙️ Siz bot egasisiz: boshqaruv uchun /admin' : '\n\n⚙️ Siz bot adminisiz: boshqaruv uchun /admin';
   const extra = tpl.onStartExtra ? await tpl.onStartExtra(ctx) : null;
   return ctx.send(text, extra || tpl.menu || { reply_markup: { remove_keyboard: true } });
 }

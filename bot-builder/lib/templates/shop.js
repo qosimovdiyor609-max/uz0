@@ -110,7 +110,7 @@ export default {
       }
       const no = await r('INCR', ctx.k('orderno'));
       const who = ctx.from.username ? '@' + esc(ctx.from.username) : `<a href="tg://user?id=${ctx.uid}">${esc(ctx.from.first_name)}</a>`;
-      await ctx.send(`🆕 <b>Buyurtma #${no}</b>\n👤 ${who}\n📞 ${esc(st.data.phone)}\n📍 ${esc(address)}\n\n${lines.join('\n')}\n\n💰 <b>${money(total)}</b>`, {}, ctx.ownerId).catch(() => {});
+      await ctx.notify(`🆕 <b>Buyurtma #${no}</b>\n👤 ${who}\n📞 ${esc(st.data.phone)}\n📍 ${esc(address)}\n\n${lines.join('\n')}\n\n💰 <b>${money(total)}</b>`);
       await r('DEL', cartKey(ctx));
       await ctx.clearState();
       return ctx.send(`✅ Buyurtmangiz qabul qilindi (#${no}). Tez orada siz bilan bog‘lanamiz!`, MENU);

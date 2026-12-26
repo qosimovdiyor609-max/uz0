@@ -15,7 +15,7 @@ export const who = ctx => ctx.from.username
   ? `${esc(ctx.from.first_name)} @${esc(ctx.from.username)}`
   : `<a href="tg://user?id=${ctx.uid}">${esc(ctx.from.first_name)}</a> <code>${ctx.uid}</code>`;
 
-export const toOwner = (ctx, text, extra = {}) => ctx.send(text, extra, ctx.ownerId).catch(() => null);
+export const toOwner = (ctx, text, extra = {}) => ctx.notify(text, extra);
 
 /** Copy the user's message to the owner and remember who sent it, so the owner can reply. */
 export async function relay(ctx, head, prefix = 'relay') {

@@ -1,5 +1,5 @@
 // Admin panel shared by every bot: the main builder bot (super admin) and each created bot (its owner).
-import { r, getJ, setJ } from './db.js';
+import { r, getJ, setJ, hgetallJ } from './db.js';
 import { esc } from './tg.js';
 import { kb, btn, stats, runBroadcast, addChannel, userLabel } from './core.js';
 
@@ -12,6 +12,7 @@ export async function adminHome(ctx, extraRows = []) {
     [btn('📊 Statistika', 'a:stats'), btn('📢 Hammaga xabar', 'a:bc')],
     [btn('📌 Majburiy obuna', 'a:sub'), btn('✏️ Start matni', 'a:start_text')],
     ...extraRows,
+    ...(ctx.scope !== 'main' && ctx.isRealOwner ? [[btn(`👮 Adminlar (${(ctx.bot?.admins || []).length})`, 'a:adm')]] : []),
     [btn('❌ Yopish', 'a:close')],
   ]));
 }
@@ -104,6 +105,24 @@ export async function adminCallback(ctx, action, arg, home) {
         `Hozirgisi:\n${esc(cfg.startText || '(standart matn)')}`, kb([[btn('♻️ Standartga qaytarish', 'a:start_reset')], back]));
       return true;
     }
+    case 'adm': await adminsMenu(ctx); return true;
+    case 'adm_add':
+      if (!ctx.isRealOwner) { await ctx.answer('Faqat bot egasi uchun', true); return true; }
+      if ((ctx.bot.admins || []).length >= MAX_ADMINS) { await ctx.answer(`Ko‘pi bilan ${MAX_ADMINS} ta admin`, true); return true; }
+      await ctx.setState('a:adm_add');
+      await ctx.edit('👮 Yangi admin qo‘shish:\n\n• uning <b>ID raqamini</b> yuboring,\n• yoki <b>@username</b> ini (u avval botga /start bosgan bo‘lishi kerak),\n' +
+        '• yoki uning biror xabarini shu yerga <b>forward</b> qiling.\n\nAdmin botni to‘liq boshqara oladi (panel, hammaga xabar, mahsulotlar), buyurtma va arizalar unga ham keladi. ' +
+        'Adminlarni faqat siz qo‘sha va o‘chira olasiz.', kb([[btn('⬅️ Orqaga', 'a:adm')]]));
+      return true;
+    case 'adm_del': {
+      if (!ctx.isRealOwner) { await ctx.answer('Faqat bot egasi uchun', true); return true; }
+      ctx.bot.admins = (ctx.bot.admins || []).map(String).filter(id => id !== String(arg));
+      await setJ('bot:' + ctx.scope, ctx.bot);
+      await ctx.callSafe('sendMessage', { chat_id: arg, text: `ℹ️ Siz @${ctx.me.username} botining adminlari ro‘yxatidan chiqarildingiz.` });
+      await ctx.answer('🗑 O‘chirildi');
+      await adminsMenu(ctx);
+      return true;
+    }
     case 'start_reset': await ctx.saveCfg({ startText: '' }); await ctx.answer('Standart matn qo‘yildi'); await home(); return true;
     default: return false;
   }
@@ -125,6 +144,32 @@ export async function adminInput(ctx, st, home) {
       await home(true);
       return true;
     }
+    case 'a:adm_add': {
+      if (!ctx.isRealOwner) return false;
+      const info = await hgetallJ(ctx.k('info'));
+      let id = m.forward_origin?.sender_user?.id || m.forward_from?.id || '';
+      const t = ctx.text.trim();
+      if (!id && /^\d{5,15}$/.test(t)) id = t;
+      if (!id && /^@?\w{4,32}$/.test(t)) {
+        const u = t.replace(/^@/, '').toLowerCase();
+        id = Object.keys(info).find(k => String(info[k]?.u || '').toLowerCase() === u) || '';
+        if (!id) { await ctx.send('❌ Bu @username botda topilmadi. U avval botga /start bossin yoki ID raqamini yuboring.'); return true; }
+      }
+      if (!id && m.forward_origin?.type === 'hidden_user') { await ctx.send('❌ Bu odam profilida forwardni yopgan. ID raqamini yuboring.'); return true; }
+      if (!id) { await ctx.send('ID raqam, @username yoki forward xabar yuboring.'); return true; }
+      id = String(id);
+      if (id === ctx.ownerId) { await ctx.send('Siz allaqachon bot egasisiz 🙂'); return true; }
+      const admins = (ctx.bot.admins || []).map(String);
+      if (!admins.includes(id)) admins.push(id);
+      ctx.bot.admins = admins.slice(0, MAX_ADMINS);
+      await setJ('bot:' + ctx.scope, ctx.bot);
+      await ctx.clearState();
+      const ok = await ctx.callSafe('sendMessage', { chat_id: id, parse_mode: 'HTML',
+        text: `👮 Siz @${esc(ctx.me.username)} botiga <b>admin</b> qilib tayinlandingiz.\nBoshqarish uchun: /admin` });
+      await ctx.send(`✅ ${userLabel(id, info[id])} admin qilindi.` + (ok ? '' : '\n⚠️ Unga xabar yetmadi — u botga /start bosishi kerak.'));
+      await adminsMenu(ctx);
+      return true;
+    }
     case 'a:start_text':
       if (!ctx.text) { await ctx.send('Matn yuboring.'); return true; }
       await ctx.saveCfg({ startText: ctx.text.slice(0, 3500) });
@@ -134,6 +179,19 @@ export async function adminInput(ctx, st, home) {
       return true;
     default: return false;
   }
+}
+
+const MAX_ADMINS = 10;
+
+async function adminsMenu(ctx) {
+  if (!ctx.isRealOwner) return ctx.answer('Faqat bot egasi uchun', true);
+  const admins = (ctx.bot.admins || []).map(String);
+  const info = await hgetallJ(ctx.k('info'));
+  return ctx.edit(`👮 <b>Adminlar</b> (${admins.length}/${MAX_ADMINS})\n\n👑 Egasi: siz\n` +
+    (admins.map((id, i) => `${i + 1}. ${userLabel(id, info[id])} <code>${id}</code>`).join('\n') || 'Hali qo‘shimcha admin yo‘q.'), kb([
+    [btn('➕ Admin qo‘shish', 'a:adm_add')],
+    ...admins.map(id => [btn(`🗑 ${info[id]?.n || id} ni o‘chirish`, 'a:adm_del:' + id)]),
+    back]));
 }
 
 export const startText = (cfg, ctx, fallback) =>

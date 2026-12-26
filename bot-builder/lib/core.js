@@ -22,7 +22,17 @@ export class Ctx {
 
   get uid() { return this.from ? String(this.from.id) : ''; }
   get ownerId() { return this.scope === 'main' ? String(process.env.ADMIN_ID || '') : String(this.bot?.owner || ''); }
-  get isOwner() { return Boolean(this.uid) && this.uid === this.ownerId; }
+  /** The bot's creator (or ADMIN_ID for the main bot). */
+  get isRealOwner() { return Boolean(this.uid) && this.uid === this.ownerId; }
+  /** Owner or one of the extra admins the owner added (child bots only). */
+  get isOwner() { return this.isRealOwner || (this.scope !== 'main' && Boolean(this.uid) && (this.bot?.admins || []).map(String).includes(this.uid)); }
+  get adminIds() { return [this.ownerId, ...(this.scope === 'main' ? [] : (this.bot?.admins || []).map(String))].filter(Boolean); }
+
+  /** Send a notification to the owner and every extra admin; resolves with the owner's message. */
+  async notify(text, extra = {}) {
+    const res = await Promise.all(this.adminIds.map(id => this.send(text, extra, id).catch(() => null)));
+    return res[0];
+  }
   k(name) { return `b:${this.scope}:${name}`; }
 
   call(method, params) { return tg(this.token, method, params); }
