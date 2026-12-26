@@ -16,11 +16,13 @@ export async function handleConfirm(text) {
   const who = { agentId: agent?.id, name: agent?.name || 'Ofis', title: agent ? titleOf(agent) : '', voice: agent?.voice };
   if (NO.test(t)) {
     await cancelStock();
-    return { ...who, text: `Bekor qildim. "${p.nom}" qoldig‘i o‘zgarmadi (${p.from} ta).`, options: [] };
+    return { ...who, text: `Bekor qildim. "${p.nom}" qoldig‘i o‘zgarmadi.`, options: [] };
   }
   const r = await confirmStock();
   if (r.error) return { ...who, text: `Uzum o‘zgartirishni qabul qilmadi: ${r.error}`, options: [] };
-  return { ...who, text: p.to === 0
-    ? `Bajarildi ✅ "${p.nom}" qoldig‘i 0 qilindi — endi sotuvda ko‘rinmaydi.`
-    : `Bajarildi ✅ "${p.nom}" qoldig‘i ${p.from} tadan ${p.to} taga o‘zgartirildi.`, options: [] };
+  const items = p.items || [p];
+  const lines = items.map(i => `${i.sku || i.skuId}: ${i.from} → ${i.to} ta`).join(', ');
+  return { ...who, text: items.every(i => i.to === 0)
+    ? `Bajarildi ✅ "${p.nom}" qoldig‘i 0 qilindi — endi sotuvda ko‘rinmaydi (${lines}).`
+    : `Bajarildi ✅ "${p.nom}": ${lines}.`, options: [] };
 }

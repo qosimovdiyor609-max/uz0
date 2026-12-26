@@ -254,36 +254,81 @@ export async function probe() {
 // ---------- stock changes: proposed by an agent, carried out only after the owner says "ha" ----------
 const skuView = it => ({ nom: it.productTitle || it.skuTitle || it.title || '', sku: it.skuTitle || '', barcode: String(it.barcode ?? ''), skuId: it.skuId, kod: it.sellerSkuCode ? String(it.sellerSkuCode) : '', qoldiq: it.amount });
 
-async function findSku(query) {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return { error: 'Tovar ID, shtrix-kod yoki nomini ayting' };
-  const found = [];
+async function allStock() {
+  const out = [];
   for (let page = 0; page < 10; page++) {
     const d = await get('/v3/fbs/sku/stocks', { page, size: 100 });
     if (d.error) return d;
     const items = arr(list(d));
-    for (const it of items) {
-      const v = skuView(it);
-      if (v.barcode === q || String(v.skuId) === q || (v.kod && v.kod.toLowerCase() === q)) return { exact: v };
-      if (q.length >= 3 && `${v.nom} ${v.sku}`.toLowerCase().includes(q)) found.push(v);
-    }
+    out.push(...items.map(skuView));
     if (items.length < 100) break;
   }
-  if (found.length === 1) return { exact: found[0] };
-  if (!found.length) return { error: 'Bunday tovar topilmadi. ID (skuId) yoki shtrix-kodni ayting.' };
-  return { variantlar: found.slice(0, 8), error: 'Bir nechta tovar mos keldi — qaysi biri? ID sini ayting.' };
+  return out;
+}
+
+const pid = p => String(p?.productId ?? p?.id ?? '');
+const skusOf = p => arr(p?.skuList || p?.skus || p?.skuDtoList || []);
+
+/** SKU ids of the product whose Uzum product ID (or product-level seller code) is q. */
+async function productSkuIds(q) {
+  const s = await shops();
+  if (s.error) return [];
+  for (const shop of s) {
+    for (let page = 0; page < 5; page++) {
+      const d = await get(`/v1/product/shop/${shop.id}`, { size: 100, page });
+      if (d.error) break;
+      const products = arr(d?.productList || d?.payload?.productList || list(d));
+      const hit = products.find(p => pid(p) === q || Object.entries(p || {}).some(([k, v]) => /code|article|sku/i.test(k) && typeof v === 'string' && v.toLowerCase() === q));
+      if (hit) return skusOf(hit).map(x => String(x.skuId ?? x.id));
+      if (products.length < 100) break;
+    }
+  }
+  return [];
+}
+
+/** All stock rows matching an ID, barcode, seller code, product ID or name. */
+async function findSkus(query) {
+  const q = String(query || '').trim().toLowerCase().replace(/^(id|sku)\s*/i, '');
+  if (!q) return { error: 'Tovar ID, SKU kodi, shtrix-kod yoki nomini ayting' };
+  const stock = await allStock();
+  if (stock.error) return stock;
+  let m = stock.filter(v => v.barcode === q || String(v.skuId) === q || (v.kod && v.kod.toLowerCase() === q));
+  if (!m.length) m = stock.filter(v => v.kod && v.kod.toLowerCase().startsWith(q));
+  if (!m.length && /^\d+$/.test(q) || !m.length && /^[a-z0-9-]{4,}$/i.test(q)) {
+    const ids = await productSkuIds(q);
+    if (ids.length) m = stock.filter(v => ids.includes(String(v.skuId)));
+  }
+  if (!m.length && q.length >= 3) m = stock.filter(v => `${v.nom} ${v.sku} ${v.kod}`.toLowerCase().includes(q));
+  if (!m.length) return { error: 'Bunday tovar topilmadi. Uzum kabinetidagi ID, SKU kodi yoki nomini ayting.' };
+  return { matches: m.slice(0, 30) };
+}
+
+/** Read-only: how many of a product are in stock, per variant (size/colour). */
+export async function stockOf(query) {
+  const f = await findSkus(query);
+  if (f.error) return f;
+  const total = f.matches.reduce((n, v) => n + (Number(v.qoldiq) || 0), 0);
+  return { tovar: f.matches[0].nom, jami_qoldiq: total, variantlar: f.matches.map(v => ({ variant: v.sku, skuId: v.skuId, qoldiq: v.qoldiq })) };
 }
 
 /** Prepare a stock change; nothing is sent to Uzum until confirmStock(). */
-export async function proposeStock({ tovar, yangi, qoshish }, agent) {
-  const f = await findSku(tovar);
-  if (!f.exact) return f;
-  const cur = Number(f.exact.qoldiq) || 0;
-  const to = yangi != null && yangi !== '' ? Number(yangi) : cur + Number(qoshish || 0);
-  if (!Number.isFinite(to) || to < 0 || to > 100000) return { error: 'Yangi qoldiq noto‘g‘ri' };
-  const pending = { ...f.exact, from: cur, to, agent: agent?.name || '', agentId: agent?.id || '', t: Date.now() };
+export async function proposeStock({ tovar, yangi, qoshish, hammasi }, agent) {
+  const f = await findSkus(tovar);
+  if (f.error) return f;
+  let rows = f.matches;
+  if (rows.length > 1 && !hammasi) {
+    return { tanlash_kerak: true, tovar: rows[0].nom, variantlar: rows.map(v => ({ variant: v.sku, skuId: v.skuId, qoldiq: v.qoldiq })),
+      eslatma: 'Bir nechta variant (o‘lcham/rang) bor. Egangdan qaysi biri yoki hammasi kerakligini so‘ra; hammasi bo‘lsa hammasi=true bilan qayta chaqir.' };
+  }
+  const items = rows.map(v => {
+    const cur = Number(v.qoldiq) || 0;
+    const to = yangi != null && yangi !== '' ? Number(yangi) : cur + Number(qoshish || 0);
+    return { ...v, from: cur, to };
+  });
+  if (items.some(i => !Number.isFinite(i.to) || i.to < 0 || i.to > 100000)) return { error: 'Yangi qoldiq noto‘g‘ri' };
+  const pending = { items, nom: items[0].nom, agent: agent?.name || '', agentId: agent?.id || '', t: Date.now() };
   await setJ('vo:pending', pending, 600);
-  return { tasdiq_kerak: true, tovar: pending.nom, barcode: pending.barcode, hozir: cur, yangi: to,
+  return { tasdiq_kerak: true, tovar: pending.nom, ozgarish: items.map(i => `${i.sku || i.skuId}: ${i.from} → ${i.to}`),
     eslatma: 'Egangdan "ha" deb tasdiqlashni so‘ra. U "ha" demaguncha Uzumda hech narsa o‘zgarmaydi. 10 daqiqada eskiradi.' };
 }
 
@@ -294,14 +339,24 @@ export async function confirmStock() {
   const p = await pendingStock();
   if (!p) return { error: 'Tasdiqlanadigan o‘zgarish yo‘q (yoki 10 daqiqadan o‘tib eskirgan).' };
   await cancelStock();
-  const item = { barcode: p.barcode, amount: p.to, ...(p.skuId ? { skuId: p.skuId } : {}) };
-  const d = await get('/v2/fbs/sku/stocks', {}, { method: 'POST', body: { skuAmountList: [item] } });
+  const items = (p.items || [p]).map(i => ({ barcode: i.barcode, amount: i.to, ...(i.skuId ? { skuId: i.skuId } : {}) }));
+  const d = await get('/v2/fbs/sku/stocks', {}, { method: 'POST', body: { skuAmountList: items } });
   if (d.error) return { error: d.error, pending: p };
   await clearCache();
   return { ok: true, ...p };
 }
 
 /** Diagnostic: shape of the stock list (field names only, no values). */
+export async function productShape() {
+  const s = await shops();
+  if (s.error || !s[0]) return s;
+  const d = await get(`/v1/product/shop/${s[0].id}`, { size: 1, page: 0 });
+  if (d.error) return d;
+  const products = arr(d?.productList || d?.payload?.productList || list(d));
+  const p = products[0] || {};
+  return { top: Object.keys(d || {}), productKeys: Object.keys(p), skuKeys: Object.keys(skusOf(p)[0] || {}) };
+}
+
 export async function stockShape() {
   const d = await get('/v3/fbs/sku/stocks', { page: 0, size: 2 });
   if (d.error) return d;

@@ -15,7 +15,8 @@ const TOOL_DEFS = {
     { type: 'function', function: { name: 'uzum_dokonlar', description: 'Uzumdagi do‘konlar ro‘yxati va qaysi biri hisobga olinayotgani.', parameters: { type: 'object', properties: {} } } },
     { type: 'function', function: { name: 'uzum_dokonni_ochir', description: 'Egang yopilgan yoki keraksiz deb aytgan do‘konni hisobotlardan chiqarish (faqat shu ofis ro‘yxatida, Uzumda hech narsa o‘zgarmaydi). Egang buni so‘rasa, darhol chaqir.', parameters: { type: 'object', properties: { nom: { type: 'string', description: 'do‘kon nomi yoki id' } }, required: ['nom'] } } },
     { type: 'function', function: { name: 'uzum_dokonni_yoq', description: 'Oldin chiqarilgan do‘konni yana hisobga qo‘shish.', parameters: { type: 'object', properties: { nom: { type: 'string' } }, required: ['nom'] } } },
-    { type: 'function', function: { name: 'uzum_qoldiq_ozgartirish', description: 'Tovar qoldig‘ini (ombordagi sonini) o‘zgartirishni TAYYORLASH: ko‘paytirish, kamaytirish yoki 0 qilish (sotuvdan olib tashlash). Egang tovar ID/shtrix-kod/nomini va sonini aytsa chaqir. Bu faqat taklif — egang "ha" deguncha Uzumda hech narsa o‘zgarmaydi.', parameters: { type: 'object', properties: { tovar: { type: 'string', description: 'skuId, shtrix-kod yoki tovar nomi' }, yangi: { type: 'number', description: 'yangi qoldiq (0 = sotuvdan olib tashlash)' }, qoshish: { type: 'number', description: 'qanchaga ko‘paytirish (manfiy = kamaytirish), yangi berilmasa' } }, required: ['tovar'] } } },
+    { type: 'function', function: { name: 'uzum_tovar_qoldigi', description: 'Bitta tovar omborda nechta qolgani (har bir o‘lcham/rang bo‘yicha). "Nechta bor", "omborda qancha" savollari uchun. Uzum kabinetidagi ID (masalan 3598665), SKU kodi (masalan 363PDTL), shtrix-kod yoki nom bilan.', parameters: { type: 'object', properties: { tovar: { type: 'string' } }, required: ['tovar'] } } },
+    { type: 'function', function: { name: 'uzum_qoldiq_ozgartirish', description: 'Tovar qoldig‘ini (ombordagi sonini) o‘zgartirishni TAYYORLASH: ko‘paytirish, kamaytirish yoki 0 qilish (sotuvdan olib tashlash). Egang tovar ID/shtrix-kod/nomini va sonini aytsa chaqir. Bu faqat taklif — egang "ha" deguncha Uzumda hech narsa o‘zgarmaydi.', parameters: { type: 'object', properties: { tovar: { type: 'string', description: 'skuId, shtrix-kod yoki tovar nomi' }, yangi: { type: 'number', description: 'yangi qoldiq (0 = sotuvdan olib tashlash)' }, qoshish: { type: 'number', description: 'qanchaga ko‘paytirish (manfiy = kamaytirish), yangi berilmasa' }, hammasi: { type: 'boolean', description: 'tovarning barcha variantlariga (o‘lcham/rang) qo‘llash' } }, required: ['tovar'] } } },
     { type: 'function', function: { name: 'uzum_mahsulotlar', description: 'Do‘kondagi mahsulotlar ro‘yxati yoki qidiruv.', parameters: { type: 'object', properties: { qidiruv: { type: 'string' } } } } },
   ],
   sites: [
@@ -41,6 +42,7 @@ export async function runTool(name, args = {}, agent = null) {
     case 'uzum_mahsulotlar': return uzum.products(args.qidiruv);
     case 'uzum_balans': return uzum.balance();
     case 'uzum_qoldiq_ozgartirish': return uzum.proposeStock(args, agent);
+    case 'uzum_tovar_qoldigi': return uzum.stockOf(args.tovar);
     case 'uzum_dokonlar': return uzum.shopList();
     case 'uzum_dokonni_ochir': return uzum.setShopActive(args.nom, false);
     case 'uzum_dokonni_yoq': return uzum.setShopActive(args.nom, true);
@@ -64,6 +66,7 @@ export function systemPrompt(agent, team, { all = false, owner = process.env.OWN
     'Pul summalarini vositadagi tayyor "matn" yoki so‘m ko‘rinishida aynan ayt (masalan 134 563 so‘m), raqamlarni bo‘lib yuborma.',
     'Raqam va faktlarni hech qachon o‘ylab topma: faqat vositalar (tools) qaytargan ma’lumotni ayt. Ma’lumot bo‘lmasa yoki xato kelsa, buni ochiq va qisqa ayt.',
     'Savollarni to‘g‘ri vositaga yo‘nalt: "hozir / hisobda / yig‘imda qancha pul bor", "balans", "yechib olsa bo‘ladimi" — uzum_balans; "bugun/kecha nechta sotildi, savdo qancha, zakaz nechta" — uzum_hisobot. Savolda ikkalasi bo‘lsa, ikkala vositani ham chaqir va ikkalasiga javob ber.',
+    'Egang tovarni "ID 3598665 · SKU 363PDTL" ko‘rinishida bersa, ID yoki SKU kodini aynan shunday vositaga ber. "Omborda nechta" — uzum_tovar_qoldigi. Variantlarni egangga skuId raqamlari bilan emas, o‘lcham/rang nomi bilan ayt.',
     'Qoldiqni faqat uzum_qoldiq_ozgartirish orqali tayyorlaysan va egangdan "ha" deb tasdiqlashni so‘raysan (javob oxirida VARIANTLAR: Ha, tasdiqlayman | Yo‘q). Buyurtmani tasdiqlash/bekor qilish va narx o‘zgartirish huquqing yo‘q.',
   ].filter(Boolean).join('\n');
 }

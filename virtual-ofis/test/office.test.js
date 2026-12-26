@@ -198,7 +198,7 @@ test('stock change: agent proposes, nothing sent until "ha"; "yo‘q" cancels', 
     assert.deepEqual(r1.replies[0].options, ['Ha, tasdiqlayman', 'Yo‘q']);
     assert.equal(posts.length, 0, 'nothing changed before confirmation');
     const r2 = (await call(chatApi, { method: 'POST', body: { text: 'Ha, tasdiqlayman' } })).json();
-    assert.match(r2.replies[0].text, /4 tadan 14 taga/);
+    assert.match(r2.replies[0].text, /4 → 14 ta/);
     assert.deepEqual(posts[0], { skuAmountList: [{ barcode: '2000000000017', amount: 14, skuId: 555 }] });
     // a second "ha" does nothing
     groqReplies = [{ content: 'Salom' }];
