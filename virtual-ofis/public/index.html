@@ -255,7 +255,11 @@ async function start() {
   if (!st.configured) { showLogin(); $('loginErr').textContent = 'Parol hali o‘rnatilmagan — sozlash.cmd ni ishga tushiring.'; return; }
   if (!st.ok) return showLogin();
   $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('composer').classList.remove('hidden');
-  await load(); loadFeed();
+  try { await load(); } catch (e) {
+    $('lastCard').innerHTML = `<div class="feed-empty" style="color:var(--bad)">⚠️ Xodimlarni yuklab bo‘lmadi: ${esc(e.message)}</div>`;
+    toast('⚠️ ' + e.message, 8000); return;
+  }
+  loadFeed();
 }
 
 async function load() {
