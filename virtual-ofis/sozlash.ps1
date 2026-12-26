@@ -9,7 +9,7 @@ $envList = (cmd /c "npx --yes vercel env ls production 2>&1") -join "`n"
 
 function Set-Value($name, $value) {
     cmd /c "npx --yes vercel env rm $name production --yes >nul 2>&1"
-    $value.Trim() | npx --yes vercel env add $name production
+    $value.Trim() | npx --yes vercel env add $name --environment=production
     if ($LASTEXITCODE -ne 0) { throw "$name saqlanmadi" }
 }
 function Read-Secret($prompt) {
@@ -51,11 +51,20 @@ if ($envList -notmatch 'KV_REST_API_URL|UPSTASH_REDIS_REST_URL') {
 }
 
 Write-Host "`n(Bo'sh qoldirsangiz, eskisi o'zgarmaydi. Yozganingiz ekranda ko'rinmaydi.)" -ForegroundColor Yellow
-$pw = Read-Secret "1) Panelga kirish paroli (kamida 6 belgi)"
-if (-not [string]::IsNullOrWhiteSpace($pw)) {
-    if ($pw.Trim().Length -lt 6) { throw "Parol kamida 6 belgi bo'lsin" }
+$hasPw = $envList -match 'PANEL_PASSWORD'
+Write-Host "1) Panelga kirish paroli. Yozayotganingizda harflar ko'rinmaydi - bu normal, yozib Enter bosing." -ForegroundColor Cyan
+while ($true) {
+    $pw = Read-Secret ($(if ($hasPw) { "   Yangi parol (o'zgartirmasangiz bo'sh qoldiring)" } else { "   Parol (kamida 6 belgi)" }))
+    if ([string]::IsNullOrWhiteSpace($pw)) {
+        if ($hasPw) { break }
+        Write-Host "   Parol bo'sh. Qaytadan yozing." -ForegroundColor Yellow; continue
+    }
+    if ($pw.Trim().Length -lt 6) { Write-Host "   Kamida 6 belgi bo'lsin." -ForegroundColor Yellow; continue }
+    $pw2 = Read-Secret "   Parolni yana bir marta yozing"
+    if ($pw2 -ne $pw) { Write-Host "   Ikkalasi bir xil emas. Qaytadan." -ForegroundColor Yellow; continue }
     Set-Value 'PANEL_PASSWORD' $pw
-} elseif ($envList -notmatch 'PANEL_PASSWORD') { throw "Birinchi marta parol kiritish shart" }
+    break
+}
 
 $owner = Read-Host "2) Xodimlar sizni nima deb chaqirsin (masalan: Diyorbek aka)"
 if (-not [string]::IsNullOrWhiteSpace($owner)) { Set-Value 'OWNER_NAME' $owner }
