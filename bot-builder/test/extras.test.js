@@ -142,3 +142,41 @@ test('barbershop: after booking, an invoice for the service price is sent when p
   const inv = calls.find(c => c.method === 'sendInvoice');
   assert.ok(inv && inv.params.prices[0].amount > 0);
 });
+
+test('main bot: super admin connects Click, "support" opens amount buttons and an invoice', async () => {
+  const admin = user(1);
+  await handleMain(msg(admin, '/start'), 'https://b.example');
+  await handleMain(cb(admin, 'm:lang:uz'), 'https://b.example');
+  await handleMain(cb(admin, 'a:pay_tok'), 'https://b.example');
+  await handleMain(msg(admin, '381764678:TEST:abcdef'), 'https://b.example');
+  assert.ok(calls.some(c => c.method === 'setWebhook' && c.params.url.endsWith('/api/main') && c.params.allowed_updates.includes('pre_checkout_query')));
+  const u = user(9);
+  await handleMain(msg(u, '/start'), 'https://b.example');
+  await handleMain(cb(u, 'm:lang:uz'), 'https://b.example');
+  calls = [];
+  await handleMain(cb(u, 'm:pay:10000'), 'https://b.example');
+  const inv = calls.find(c => c.method === 'sendInvoice');
+  assert.equal(inv.params.prices[0].amount, 1000000);
+  calls = [];
+  await handleMain({ message: { message_id: 99, from: u, chat: { id: 9, type: 'private' }, successful_payment: { invoice_payload: inv.params.payload, total_amount: 1000000, currency: 'UZS' } } }, 'https://b.example');
+  assert.ok(calls.some(c => String(c.params.chat_id) === '1' && /To‘lov tushdi/.test(c.params.text || '')));
+  assert.ok(calls.some(c => String(c.params.chat_id) === '9' && /Donatingiz qabul/.test(c.params.text || '')));
+});
+
+test('course: paying with Click gives the course link right away', async () => {
+  await useTemplate('kurs');
+  await C(owner, cb(owner, 'a:pay_tok'));
+  await C(owner, '381764678:TEST:abcdef');
+  for (const [k, v] of [['price', '200 000 so‘m'], ['link', 'https://t.me/+kurs']]) {
+    await C(owner, cb(owner, 't:set:' + k)); await C(owner, v);
+  }
+  const u = user(9);
+  await C(u, '/start');
+  calls = [];
+  await C(u, '💳 Sotib olish');
+  const inv = calls.find(c => c.method === 'sendInvoice');
+  assert.equal(inv.params.prices[0].amount, 20000000);
+  calls = [];
+  await C(u, msg(u, '', { successful_payment: { invoice_payload: inv.params.payload, total_amount: 20000000, currency: 'UZS' } }));
+  assert.ok(texts().some(t => t.includes('https://t.me/+kurs')));
+});

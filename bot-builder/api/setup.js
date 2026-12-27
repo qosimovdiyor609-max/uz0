@@ -11,8 +11,8 @@ export default async function handler(req, res) {
     const me = await tg(token, 'getMe');
     const url = `${baseUrl(req)}/api/main`;
     const info = await tg(token, 'getWebhookInfo');
-    if (info.url !== url) {
-      await tg(token, 'setWebhook', { url, secret_token: hookSecret('main'), allowed_updates: ['message', 'callback_query'] });
+    if (info.url !== url || !(info.allowed_updates || []).includes('pre_checkout_query')) {
+      await tg(token, 'setWebhook', { url, secret_token: hookSecret('main'), allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
       await tg(token, 'setMyCommands', { commands: [{ command: 'start', description: 'Boshlash' }] });
     }
     const bots = out.db ? await r('SCARD', 'bots') : 0;

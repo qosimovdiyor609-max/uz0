@@ -1,3 +1,4 @@
+import { handlePayment, sendDonInvoice, donAmountsKb, DON_AMOUNTS } from './extras.js';
 // The builder bot itself: users create bots here; ADMIN_ID gets the super admin panel.
 import { r, pipe, getJ, setJ } from './db.js';
 import { tg, encrypt, decrypt, hookSecret, maskToken, esc, looksLikeToken, sendFile } from './tg.js';
@@ -22,6 +23,7 @@ export async function handleMain(update, base) {
     await setJ('b:main:cfg', cfg);
   }
   const ctx = new Ctx({ token, scope: 'main', update, me: { id: cfg.botId, username: cfg.username } });
+  if (await handlePayment(ctx, update)) return;
   if (!ctx.from || (!ctx.isPrivate && !ctx.cb)) return;
   ctx.base = base;
   ctx.pemoji = cfg.pemoji || null;
@@ -134,6 +136,7 @@ async function templateList(ctx, page) {
 
 async function userCallback(ctx, action, arg) {
   if (action === 'tpls') return templateList(ctx, Number(arg) || 0);
+  if (action === 'pay') { const n = Number(arg); if (DON_AMOUNTS.includes(n)) await sendDonInvoice(ctx, n); return; }
   if (action === 'tpl') {
     const tp = byId[arg];
     if (!tp) return;
@@ -263,6 +266,11 @@ export async function deleteBot(bot) {
 
 async function donate(ctx, cfg) {
   const d = cfg.donate || {};
+  const online = Boolean(cfg.pay?.tok);
+  if (online) {
+    const card = d.on && d.card ? `\n\n${L(ctx, 'donCard')}\n💳 <code>${esc(d.card)}</code>${d.name ? '\n👤 ' + esc(d.name) : ''}` : '';
+    return ctx.send(L(ctx, 'donClick', { sup: support(cfg) }) + card, { reply_markup: donAmountsKb('m:pay:') });
+  }
   if (!d.on || !d.card) return ctx.send(L(ctx, 'donNone', { sup: support(cfg) }));
   return ctx.send(L(ctx, 'don', { card: esc(d.card), name: esc(d.name || ''), sup: support(cfg) }));
 }
@@ -347,9 +355,10 @@ async function superCallback(ctx, action, arg, home) {
     }
     case 'don': {
       const d = cfg.donate || {};
-      return ctx.edit(`💝 <b>Donat</b>: ${d.on ? '✅ yoqiq' : '⏸ o‘chiq'}\n💳 Karta: ${d.card ? `<code>${esc(d.card)}</code>` : '—'}\n👤 Ism-familiya: ${esc(d.name || '—')}`, kb([
+      return ctx.edit(`💝 <b>Donat</b> (karta): ${d.on ? '✅ yoqiq' : '⏸ o‘chiq'}\n💳 Karta: ${d.card ? `<code>${esc(d.card)}</code>` : '—'}\n👤 Ism-familiya: ${esc(d.name || '—')}`, kb([
         [btn('💳 Karta raqami', 'a:doncard'), btn('👤 Ism-familiya', 'a:donname')],
-        [btn(d.on ? '⏸ O‘chirish' : '✅ Yoqish', 'a:dontoggle')], back]));
+        [btn(d.on ? '⏸ O‘chirish' : '✅ Yoqish', 'a:dontoggle')],
+        [btn(cfg.pay?.tok ? '💳 Click/Payme: ✅ ulangan' : '💳 Click/Payme ulash', 'a:pay')], back]));
     }
     case 'doncard': await ctx.setState('a:doncard'); return ctx.edit('💳 Karta raqamini yuboring:', kb([back]));
     case 'donname': await ctx.setState('a:donname'); return ctx.edit('👤 Karta egasining ism-familiyasini yuboring:', kb([back]));

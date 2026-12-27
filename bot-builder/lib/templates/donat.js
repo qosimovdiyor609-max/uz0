@@ -1,6 +1,7 @@
 import { r } from '../db.js';
 import { esc } from '../tg.js';
 import { kb, btn, userLabel } from '../core.js';
+import { payToken, sendDonInvoice, donAmountsKb, DON_AMOUNTS } from '../extras.js';
 
 const MENU = { reply_markup: { keyboard: [[{ text: '💝 Donat qilish' }, { text: '🏆 TOP donaterlar' }]], resize_keyboard: true } };
 const money = n => Number(n || 0).toLocaleString('ru-RU').replace(/[\s,]/g, ' ') + ' so‘m';
@@ -62,6 +63,12 @@ export default {
     }
     if (ctx.text === '💝 Donat qilish') {
       const cfg = await ctx.cfg();
+      if (await payToken(ctx)) {
+        const card = cfg.card ? `\n\nYoki karta orqali: <code>${esc(cfg.card)}</code> ${esc(cfg.holder || '')}` : '';
+        const rows = donAmountsKb('u:pay:').inline_keyboard;
+        if (cfg.card) rows.push([btn('🧾 Karta chekini yuborish', 'u:check')]);
+        return ctx.send(`💝 Summani tanlang — Click yoki Payme orqali shu yerda to‘laysiz 👇${card}`, { reply_markup: { inline_keyboard: rows } });
+      }
       if (!cfg.card) return ctx.send('Karta hali qo‘shilmagan.');
       return ctx.send(`💳 Karta: <code>${esc(cfg.card)}</code>\n👤 ${esc(cfg.holder || '')}\n\nTo‘lov qilgach chekni yuboring 👇`,
         kb([[btn('🧾 Chek yuborish', 'u:check')]]));
@@ -80,7 +87,13 @@ export default {
     return ctx.send('Tugmalardan foydalaning 👇', MENU);
   },
 
-  async onCallback(ctx, action) {
+  async onCallback(ctx, action, arg) {
+    if (action === 'pay') {
+      const n = Number(arg);
+      if (DON_AMOUNTS.includes(n)) await sendDonInvoice(ctx, n);
+      await ctx.answer();
+      return true;
+    }
     if (action !== 'check') return false;
     await ctx.setState('u:check');
     await ctx.answer();

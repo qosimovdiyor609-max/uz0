@@ -107,7 +107,8 @@ const baseUrl = () => (process.env.PUBLIC_URL || (process.env.VERCEL_PROJECT_PRO
 async function enablePaymentUpdates(ctx) {
   const base = baseUrl();
   if (!base) return false;
-  return ctx.callSafe('setWebhook', { url: `${base}/api/bot?id=${ctx.scope}`, secret_token: hookSecret(ctx.scope), allowed_updates: UPDATES });
+  const url = ctx.scope === 'main' ? `${base}/api/main` : `${base}/api/bot?id=${ctx.scope}`;
+  return ctx.callSafe('setWebhook', { url, secret_token: hookSecret(ctx.scope), allowed_updates: UPDATES });
 }
 
 async function payMenu(ctx) {
@@ -129,11 +130,11 @@ export async function payToken(ctx) {
 }
 
 /** Sends an invoice for an order if the owner connected payments. Returns true when sent. */
-export async function sendInvoice(ctx, { no, title, total }) {
+export async function sendInvoice(ctx, { no, title, total, description }) {
   const tok = await payToken(ctx);
   if (!tok || !total) return false;
   const res = await ctx.callSafe('sendInvoice', {
-    chat_id: ctx.chatId, title: String(title || `Buyurtma #${no}`).slice(0, 32), description: `Buyurtma #${no} uchun to‘lov`.slice(0, 255),
+    chat_id: ctx.chatId, title: String(title || `Buyurtma #${no}`).slice(0, 32), description: String(description || `Buyurtma #${no} uchun to‘lov`).slice(0, 255),
     payload: `order:${no}`, provider_token: tok, currency: 'UZS', prices: [{ label: `Buyurtma #${no}`, amount: Math.round(total * 100) }],
   });
   return Boolean(res);
@@ -149,9 +150,20 @@ export async function handlePayment(ctx, update) {
   if (!paid) return false;
   const no = String(paid.invoice_payload || '').replace(/^order:/, '');
   const sum = (paid.total_amount / 100).toLocaleString('ru-RU').replace(/\s/g, ' ');
-  await r('HSET', ctx.k('paid'), no, JSON.stringify({ uid: ctx.uid, sum: paid.total_amount / 100, t: Date.now(), charge: paid.provider_payment_charge_id }));
-  await ctx.notify(`💳 <b>To‘lov tushdi!</b>\nBuyurtma #${esc(no)}\nSumma: <b>${sum} so‘m</b>\n👤 ${esc(ctx.from.first_name || '')} <code>${ctx.uid}</code>`);
-  await ctx.send(`✅ To‘lov qabul qilindi! Buyurtma #${esc(no)} — rahmat 🙏`);
+  await r('HSET', ctx.k('payments'), no, JSON.stringify({ uid: ctx.uid, sum: paid.total_amount / 100, t: Date.now(), charge: paid.provider_payment_charge_id }));
+  const amount = paid.total_amount / 100;
+  const label = no.startsWith('don-') ? 'Donat' : no.startsWith('kurs-') ? 'Kurs' : `Buyurtma #${esc(no)}`;
+  const text = `💳 <b>To‘lov tushdi!</b>\n${label}\nSumma: <b>${sum} so‘m</b>\n👤 ${esc(ctx.from.first_name || '')}${ctx.from.username ? ' @' + esc(ctx.from.username) : ''} <code>${ctx.uid}</code>`;
+  if (ctx.scope === 'main') { if (process.env.ADMIN_ID) await ctx.callSafe('sendMessage', { chat_id: process.env.ADMIN_ID, text, parse_mode: 'HTML' }); }
+  else await ctx.notify(text);
+  if (no.startsWith('don-')) {
+    if (ctx.scope !== 'main') await r('ZINCRBY', ctx.k('top'), amount, ctx.uid);
+    await ctx.send(`💝 Donatingiz qabul qilindi: <b>${sum} so‘m</b>. Katta rahmat! 🙏`);
+  } else if (no.startsWith('kurs-')) {
+    await r('SADD', ctx.k('paid'), ctx.uid);
+    const cfg = await ctx.cfg();
+    await ctx.send(`🎉 To‘lov qabul qilindi! Kursga kirish:\n${esc(cfg.link || '(havola tez orada yuboriladi)')}`);
+  } else await ctx.send(`✅ To‘lov qabul qilindi! Buyurtma #${esc(no)} — rahmat 🙏`);
   return true;
 }
 
@@ -297,3 +309,14 @@ export async function extrasInput(ctx, st) {
     default: return false;
   }
 }
+
+/** Amount buttons for donations paid inside Telegram (Click/Payme). */
+export const DON_AMOUNTS = [5000, 10000, 25000, 50000, 100000];
+export const donAmountsKb = prefix => ({ inline_keyboard: [
+  DON_AMOUNTS.slice(0, 3).map(a => btn(`${a.toLocaleString('ru-RU').replace(/\s/g, ' ')} so‘m`, prefix + a)),
+  DON_AMOUNTS.slice(3).map(a => btn(`${a.toLocaleString('ru-RU').replace(/\s/g, ' ')} so‘m`, prefix + a)),
+] });
+export const sendDonInvoice = (ctx, amount) => sendInvoice(ctx, {
+  no: `don-${Date.now().toString(36)}`, title: 'Qo‘llab-quvvatlash 💝', total: amount,
+  description: 'Loyihani qo‘llab-quvvatlash uchun ixtiyoriy donat. Rahmat! 🙏',
+});

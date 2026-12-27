@@ -257,6 +257,8 @@ export const kurs = {
     }
     if (ctx.text === '📚 Kurs haqida') return ctx.send(`${esc(cfg.about || 'Kurs tavsifi hali yozilmagan.')}\n\n💰 Narx: ${esc(cfg.price || '—')}`);
     if (ctx.text === '💳 Sotib olish') {
+      const sum = Number(String(cfg.price || '').replace(/\D/g, ''));
+      if (sum && await sendInvoice(ctx, { no: `kurs-${ctx.uid}`, title: 'Kurs 🎓', total: sum, description: 'Kursga kirish uchun to‘lov. To‘lovdan keyin havola darhol keladi.' })) return;
       if (!cfg.card) return ctx.send('To‘lov ma’lumotlari hali qo‘shilmagan.');
       await ctx.setState('u:kcheck');
       return ctx.send(`💳 To‘lov:\n<code>${esc(cfg.card)}</code>\n💰 ${esc(cfg.price || '')}\n\nTo‘lagach, chek rasmini shu yerga yuboring 👇`);
