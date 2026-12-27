@@ -1,0 +1,10 @@
+name: bot-builder tick
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS https://bot-yaratuvchi.vercel.app/api/tick
