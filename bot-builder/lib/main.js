@@ -229,7 +229,7 @@ async function createBot(ctx, tplId) {
   }
   const url = `${ctx.base}/api/bot?id=${id}`;
   try {
-    await tg(token, 'setWebhook', { url, secret_token: hookSecret(id), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+    await tg(token, 'setWebhook', { url, secret_token: hookSecret(id), allowed_updates: ['message', 'callback_query', 'pre_checkout_query'], drop_pending_updates: true });
     await tg(token, 'setMyCommands', { commands: [{ command: 'start', description: 'Boshlash' }] }).catch(() => {});
   } catch (e) {
     return ctx.send(L(ctx, 'hookFail', { e: esc(e.message) }));

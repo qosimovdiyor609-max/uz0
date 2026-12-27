@@ -1,3 +1,4 @@
+import { sendInvoice } from '../extras.js';
 import { r, getJ, setJ, hgetallJ } from '../db.js';
 import { esc } from '../tg.js';
 import { kb, btn } from '../core.js';
@@ -113,7 +114,10 @@ export default {
       await ctx.notify(`🆕 <b>Buyurtma #${no}</b>\n👤 ${who}\n📞 ${esc(st.data.phone)}\n📍 ${esc(address)}\n\n${lines.join('\n')}\n\n💰 <b>${money(total)}</b>`);
       await r('DEL', cartKey(ctx));
       await ctx.clearState();
-      return ctx.send(`✅ Buyurtmangiz qabul qilindi (#${no}). Tez orada siz bilan bog‘lanamiz!`, MENU);
+      await ctx.send(`✅ Buyurtmangiz qabul qilindi (#${no}). Tez orada siz bilan bog‘lanamiz!`, MENU);
+      // If the owner connected Click/Payme, offer to pay right away.
+      await sendInvoice(ctx, { no, title: `Buyurtma #${no}`, total });
+      return;
     }
     if (ctx.text === '🛍 Katalog') {
       const products = Object.entries(await hgetallJ(ctx.k('products')));

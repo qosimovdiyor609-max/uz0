@@ -99,6 +99,14 @@ function mem([cmd, key, ...a]) {
       const v = Number(z.get(a[1]) || 0) + Number(a[0]); z.set(a[1], v); return String(v);
     }
     case 'ZADD': { const z = ensure(key, () => new Map()); z.set(a[1], Number(a[0])); return 1; }
+    case 'ZREM': { const z = live(key); let n = 0; for (const m of a) n += z?.delete(m) ? 1 : 0; return n; }
+    case 'ZRANGEBYSCORE': {
+      const lo = a[0] === '-inf' ? -Infinity : Number(a[0]), hi = a[1] === '+inf' ? Infinity : Number(a[1]);
+      let z = [...(live(key) || new Map())].filter(([, s]) => s >= lo && s <= hi).sort((x, y) => x[1] - y[1]);
+      const li = a.findIndex(x => String(x).toUpperCase() === 'LIMIT');
+      if (li >= 0) z = z.slice(Number(a[li + 1]), Number(a[li + 1]) + Number(a[li + 2]));
+      return z.map(([m]) => m);
+    }
     case 'ZSCORE': { const z = live(key); return z?.has(a[0]) ? String(z.get(a[0])) : null; }
     case 'ZREVRANGE': {
       const z = [...(live(key) || new Map())].sort((x, y) => y[1] - x[1]);

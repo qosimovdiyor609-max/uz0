@@ -2,6 +2,7 @@
 import { r, getJ, setJ, hgetallJ } from './db.js';
 import { esc } from './tg.js';
 import { kb, btn, stats, runBroadcast, addChannel, userLabel } from './core.js';
+import { extrasRows, extrasCallback, extrasInput } from './extras.js';
 
 const back = [btn('⬅️ Orqaga', 'a:home')];
 
@@ -12,6 +13,7 @@ export async function adminHome(ctx, extraRows = []) {
     [btn('📊 Statistika', 'a:stats'), btn('📢 Hammaga xabar', 'a:bc')],
     [btn('📌 Majburiy obuna', 'a:sub'), btn('✏️ Start matni', 'a:start_text')],
     ...extraRows,
+    ...extrasRows(ctx),
     ...(ctx.scope !== 'main' && ctx.isRealOwner ? [[btn(`👮 Adminlar (${(ctx.bot?.admins || []).length})`, 'a:adm')]] : []),
     [btn('❌ Yopish', 'a:close')],
   ]));
@@ -124,7 +126,7 @@ export async function adminCallback(ctx, action, arg, home) {
       return true;
     }
     case 'start_reset': await ctx.saveCfg({ startText: '' }); await ctx.answer('Standart matn qo‘yildi'); await home(); return true;
-    default: return false;
+    default: return extrasCallback(ctx, action, arg);
   }
 }
 
@@ -177,7 +179,7 @@ export async function adminInput(ctx, st, home) {
       await ctx.send('✅ Start matni saqlandi.');
       await home(true);
       return true;
-    default: return false;
+    default: return extrasInput(ctx, st);
   }
 }
 

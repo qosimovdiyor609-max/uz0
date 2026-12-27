@@ -4,6 +4,7 @@ import { decrypt } from './tg.js';
 import { Ctx, kb, btn, touchUser, checkSubscription } from './core.js';
 import { adminHome, adminCallback, adminInput, startText } from './admin.js';
 import { byId } from './templates/index.js';
+import { trackActive, handlePayment, aiFallback } from './extras.js';
 
 async function footer(ctx) {
   const main = await getJ('b:main:cfg', {});
@@ -23,6 +24,7 @@ export async function handleChild(botId, update) {
     if (tpl.onGroup && !bot.blocked && !bot.paused) await tpl.onGroup(ctx);
     return;
   }
+  if (!bot.blocked && (await handlePayment(ctx, update))) return;
   if (!ctx.from) return;
 
   if (bot.blocked) {
@@ -61,6 +63,7 @@ export async function handleChild(botId, update) {
 
   // ---- messages ----
   const isNew = await touchUser(ctx);
+  await trackActive(ctx);
   if (ctx.text === '/admin') {
     if (!ctx.isOwner) return ctx.send('Bu buyruq faqat bot egasi uchun.');
     await ctx.clearState();
@@ -78,6 +81,7 @@ export async function handleChild(botId, update) {
     if (st?.step?.startsWith('t:')) { if (await tpl.onAdminInput?.(ctx, st)) return; }
   }
   if (!(await checkSubscription(ctx))) return;
+  if (await aiFallback(ctx, tpl)) return;
   return tpl.onMessage(ctx);
 }
 
