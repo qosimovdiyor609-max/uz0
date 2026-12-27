@@ -34,7 +34,10 @@ function bookingTemplate({ id, emoji, title, desc, startText, book, mine, infoLa
       const M = this?.menu || MENU;
       if (ctx.text === infoLabel) {
         const cfg = await ctx.cfg();
-        return ctx.send(cfg.info ? esc(cfg.info) : 'Ma’lumot hali qo‘shilmagan.', M);
+        const svc = Object.values(await hgetallJ(ctx.k('svc')));
+        const list = svc.length ? '\n\n💈 <b>Xizmatlar va narxlar:</b>\n' + svc.map(s => `• ${esc(s.name)}${s.price ? ' — ' + money(s.price) : ''}`).join('\n') : '';
+        const head = cfg.info ? '📍 ' + esc(cfg.info) : '';
+        return ctx.send((head + list).trim() || 'Ma’lumot hali qo‘shilmagan.', M);
       }
       // the booking engine knows its own button names
       if (ctx.text === book) ctx.text = '📅 Bron qilish';
