@@ -133,11 +133,23 @@ export async function payToken(ctx) {
 export async function sendInvoice(ctx, { no, title, total, description }) {
   const tok = await payToken(ctx);
   if (!tok || !total) return false;
-  const res = await ctx.callSafe('sendInvoice', {
+  const params = {
     chat_id: ctx.chatId, title: String(title || `Buyurtma #${no}`).slice(0, 32), description: String(description || `Buyurtma #${no} uchun to‘lov`).slice(0, 255),
     payload: `order:${no}`, provider_token: tok, currency: 'UZS', prices: [{ label: `Buyurtma #${no}`, amount: Math.round(total * 100) }],
-  });
-  return Boolean(res);
+  };
+  try {
+    await ctx.call('sendInvoice', params);
+    return true;
+  } catch (e) {
+    const why = e.description || e.message || 'xato';
+    console.error('sendInvoice', why);
+    await ctx.send('⚠️ Onlayn to‘lov hozircha ishlamadi. Iltimos, keyinroq urinib ko‘ring yoki admin bilan bog‘laning.');
+    const adm = ctx.scope === 'main' ? process.env.ADMIN_ID : null;
+    const msg = `⚠️ <b>Click/Payme ishlamadi</b>\nTelegram javobi: <code>${esc(why)}</code>\n\n` +
+      (/PROVIDER|TOKEN|INVALID/i.test(why) ? 'Token aynan SHU bot uchun BotFather → Payments dan olinganini tekshiring (har bir botning tokeni alohida).' : '');
+    if (adm) await ctx.callSafe('sendMessage', { chat_id: adm, text: msg, parse_mode: 'HTML' }); else await ctx.notify(msg);
+    return true;
+  }
 }
 
 /** pre_checkout_query and successful_payment. Returns true when the update was a payment one. */
