@@ -1,3 +1,4 @@
+import { sendInvoice } from '../extras.js';
 // Restaurant, booking, classifieds, course sales, promo codes.
 import { getJ, setJ, hgetallJ } from '../db.js';
 import { r, esc, kb, btn, back, panelBtn, menu, money, uid, who, toOwner, textSettings, pairs } from './_kit.js';
@@ -72,7 +73,12 @@ export const bron = {
       await ctx.clearState();
       await toOwner(ctx, `📅 <b>Yangi bron</b>\n${esc(svc)}\n🗓 ${date} ⏰ ${time}\n👤 ${who(ctx)}\n📞 ${esc(phone)}`,
         kb([[btn('❌ Bekor qilish', `t:bc:${date}|${time}|${ctx.uid}`)]]));
-      return ctx.send(`✅ Bron qilindi!\n${esc(svc)}\n🗓 ${date} ⏰ ${time}\n\nKutib qolamiz!`, BRON_MENU);
+      await ctx.send(`✅ Bron qilindi!\n${esc(svc)}\n🗓 ${date} ⏰ ${time}\n\nKutib qolamiz!`, BRON_MENU);
+      if (st.data.price) {
+        const no = await r('INCR', ctx.k('orderno'));
+        await sendInvoice(ctx, { no, title: svc, total: st.data.price });
+      }
+      return;
     }
     if (ctx.text === '📅 Bron qilish') {
       const svc = await hgetallJ(bronKeys(ctx).svc);
@@ -106,7 +112,7 @@ export const bron = {
     if (action === 't') {
       const [sid, date, time] = arg.split('|');
       const s = JSON.parse((await r('HGET', bronKeys(ctx).svc, sid)) || '{"name":"Xizmat"}');
-      await ctx.setState('u:bphone', { svc: s.name, date, time });
+      await ctx.setState('u:bphone', { svc: s.name, price: s.price || 0, date, time });
       await ctx.answer();
       await ctx.send(`🗓 ${date} ⏰ ${time}\n📞 Tasdiqlash uchun telefon raqamingizni yuboring:`, {
         reply_markup: { keyboard: [[{ text: '📞 Raqamni yuborish', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });

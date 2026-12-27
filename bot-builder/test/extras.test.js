@@ -122,3 +122,23 @@ test('chart: admin gets a picture with the last 14 days', async () => {
   assert.match(photo.params.photo, /^https:\/\/quickchart\.io\/chart\?/);
   assert.match(photo.params.caption, /14 kun/);
 });
+
+test('barbershop: after booking, an invoice for the service price is sent when payments are on', async () => {
+  await useTemplate('sartaroshxona');
+  await C(owner, cb(owner, 't:preset'));
+  await C(owner, cb(owner, 'a:pay_tok'));
+  await C(owner, '381764678:TEST:abcdef');
+  const u = user(9);
+  await C(u, '/start');
+  await C(u, '✂️ Yozilish');
+  const svc = calls.filter(c => c.method === 'sendMessage').at(-1).params.reply_markup.inline_keyboard[0][0].callback_data;
+  await C(u, cb(u, svc));
+  const day = calls.at(-1).params.reply_markup.inline_keyboard[0][0].callback_data;
+  await C(u, cb(u, day.replace(/\|.*/, '|2099-01-01')));
+  const slot = calls.filter(c => c.method === 'editMessageText').at(-1).params.reply_markup.inline_keyboard[0][0].callback_data;
+  await C(u, cb(u, slot));
+  calls = [];
+  await C(u, msg(u, '', { contact: { phone_number: '+998901234567' } }));
+  const inv = calls.find(c => c.method === 'sendInvoice');
+  assert.ok(inv && inv.params.prices[0].amount > 0);
+});
